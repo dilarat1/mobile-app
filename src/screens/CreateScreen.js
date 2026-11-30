@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { storageService } from '../services/storageService';
 import GinghamHeader from '../components/GinghamHeader';
+import DatePickerField from '../components/DatePickerField';
 
 export default function CreateScreen({ currentUser, onCapsuleCreated }) {
   const userName = currentUser?.name || 'Kullanıcı';
@@ -46,7 +47,9 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
   // 2. Modüler Kilit State'leri
   const [timeLockEnabled, setTimeLockEnabled] = useState(true);
   const [selectedTimePreset, setSelectedTimePreset] = useState('1hafta');
-  const [customTimeLabel, setCustomTimeLabel] = useState('');
+  const [selectedDateObj, setSelectedDateObj] = useState(
+    new Date(Date.now() + 7 * 86400000)
+  );
 
   const [locationLockEnabled, setLocationLockEnabled] = useState(false);
   const [locationName, setLocationName] = useState('');
@@ -154,7 +157,8 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
         email: currentUser?.email || '',
       },
     ]);
-    setCustomTimeLabel('');
+    setSelectedTimePreset('1hafta');
+    setSelectedDateObj(new Date(Date.now() + 7 * 86400000));
     setLocationName('');
     setRiddleQuestion('');
     setRiddleAnswer('');
@@ -189,17 +193,21 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
       return;
     }
 
-    const timeLabels = {
-      '1gun': '1 Gün Sonra',
-      '1hafta': '1 Hafta Sonra',
-      '1ay': '1 Ay Sonra',
-      '1yil': '1 Yıl Sonra',
-    };
+    const targetDate = selectedDateObj || new Date(Date.now() + 7 * 86400000);
+    const resolvedTimeLabel = targetDate.toLocaleDateString('tr-TR', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    }) +
+      ', ' +
+      String(targetDate.getHours()).padStart(2, '0') +
+      ':' +
+      String(targetDate.getMinutes()).padStart(2, '0');
 
-    const resolvedTimeLabel =
-      selectedTimePreset === 'ozel'
-        ? customTimeLabel.trim() || 'Belirlenen Tarih'
-        : timeLabels[selectedTimePreset];
+    const calculatedRemainingDays = Math.max(
+      1,
+      Math.ceil((targetDate.getTime() - Date.now()) / 86400000)
+    );
 
     const todayStr = new Date().toLocaleDateString('tr-TR', {
       day: 'numeric',
@@ -266,17 +274,9 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
       locks: {
         time: {
           enabled: timeLockEnabled,
+          unlockDateISO: targetDate.toISOString(),
           label: resolvedTimeLabel,
-          remainingDays:
-            selectedTimePreset === '1gun'
-              ? 1
-              : selectedTimePreset === '1hafta'
-              ? 7
-              : selectedTimePreset === '1ay'
-              ? 30
-              : selectedTimePreset === '1yil'
-              ? 365
-              : null,
+          remainingDays: calculatedRemainingDays,
         },
         location: {
           enabled: locationLockEnabled,
@@ -529,14 +529,14 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
 
             {timeLockEnabled && (
               <View style={styles.lockDetails}>
-                <Text style={styles.presetLabel}>Ne zaman açılsın?</Text>
+                <Text style={styles.presetLabel}>Açılış Tarihini İşaretle:</Text>
                 <View style={styles.presetPillsRow}>
                   {[
-                    { id: '1gun', label: '1 Gün Sonra' },
-                    { id: '1hafta', label: '1 Hafta Sonra' },
-                    { id: '1ay', label: '1 Ay Sonra' },
-                    { id: '1yil', label: '1 Yıl Sonra' },
-                    { id: 'ozel', label: 'Özel Tarih' },
+                    { id: '1gun', label: '1 Gün Sonra', days: 1 },
+                    { id: '1hafta', label: '1 Hafta Sonra', days: 7 },
+                    { id: '1ay', label: '1 Ay Sonra', days: 30 },
+                    { id: '1yil', label: '1 Yıl Sonra', days: 365 },
+                    { id: 'takvim', label: 'Takvimden Seç', days: null },
                   ].map((p) => (
                     <TouchableOpacity
                       key={p.id}
@@ -544,7 +544,12 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
                         styles.presetPill,
                         selectedTimePreset === p.id && styles.presetPillActive,
                       ]}
-                      onPress={() => setSelectedTimePreset(p.id)}
+                      onPress={() => {
+                        setSelectedTimePreset(p.id);
+                        if (p.days) {
+                          setSelectedDateObj(new Date(Date.now() + p.days * 86400000));
+                        }
+                      }}
                     >
                       <Text
                         style={[
@@ -557,14 +562,24 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
                     </TouchableOpacity>
                   ))}
                 </View>
-                {selectedTimePreset === 'ozel' && (
-                  <TextInput
-                    style={[styles.textInput, { marginTop: 8 }]}
-                    placeholder="Örn: 15 Haziran 2027, 18:00"
-                    placeholderTextColor="#998"
-                    value={customTimeLabel}
-                    onChangeText={setCustomTimeLabel}
+
+                {selectedTimePreset === 'takvim' ? (
+                  <DatePickerField
+                    selectedDate={selectedDateObj}
+                    onSelectDate={setSelectedDateObj}
                   />
+                ) : (
+                  <View style={styles.selectedDateBanner}>
+                    <Ionicons name="calendar-outline" size={14} color={colors.burgundy} />
+                    <Text style={styles.selectedDateBannerText}>
+                      Seçili Tarih:{' '}
+                      {selectedDateObj.toLocaleDateString('tr-TR', {
+                        day: 'numeric',
+                        month: 'long',
+                        year: 'numeric',
+                      })}
+                    </Text>
+                  </View>
                 )}
               </View>
             )}
@@ -1179,5 +1194,22 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '800',
     letterSpacing: 0.3,
+  },
+  selectedDateBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#FFFDF9',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    marginTop: 8,
+  },
+  selectedDateBannerText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.burgundyDark,
   },
 });
