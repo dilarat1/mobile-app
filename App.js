@@ -98,11 +98,15 @@ function MainApp() {
     setCurrentTab('feed');
   };
 
-  // Yeni kapsül eklendiğinde
+  // Yeni kapsül eklendiğinde (Anında ekrana yansıtır + arka planda kalıcı kaydeder)
   const handleCapsuleCreated = async (newCapsule) => {
-    const updated = await storageService.addCapsule(newCapsule, capsulesList);
-    setCapsulesList(updated);
+    const capsuleWithTs = {
+      ...newCapsule,
+      createdAtMs: Date.now(),
+    };
+    setCapsulesList((prev) => [capsuleWithTs, ...prev]);
     setCurrentTab(newCapsule.visibility === 'inbox' ? 'inbox' : 'feed');
+    await storageService.addCapsule(capsuleWithTs, capsulesList);
   };
 
   // Kapsül mührü açıldığında

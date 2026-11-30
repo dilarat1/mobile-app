@@ -458,7 +458,11 @@ export const storageService = {
           q,
           (snapshot) => {
             const list = snapshot.docs.map((d) => d.data());
-            onUpdate(list);
+            if (list.length > 0 || !snapshot.metadata.fromCache) {
+              if (list.length > 0) {
+                onUpdate(list);
+              }
+            }
           },
           (err) => {
             console.warn('Firestore snapshot warning:', err.code || err.message);
@@ -490,7 +494,7 @@ export const storageService = {
     }
   },
 
-  // Yeni kapsül kaydet
+  // Yeni kapsül kaydet (Önce anında yerel kaydeder, sonra zaman aşımsız Firestore'a yazar)
   async addCapsule(newCapsule, currentList) {
     const cleanCapsule = JSON.parse(
       JSON.stringify({
@@ -498,18 +502,24 @@ export const storageService = {
         createdAtMs: Date.now(),
       })
     );
-    if (isFirebaseConfigured && db) {
-      try {
-        await setDoc(doc(db, 'capsules', cleanCapsule.id), cleanCapsule);
-      } catch (fsErr) {
-        console.warn('Firestore addCapsule warning:', fsErr.code || fsErr.message);
-      }
-    }
     const updated = [cleanCapsule, ...(currentList || [])];
     try {
       await AsyncStorage.setItem(CAPSULES_STORAGE_KEY, JSON.stringify(updated));
     } catch (asErr) {
       console.warn('AsyncStorage save warning:', asErr.message);
+    }
+
+    if (isFirebaseConfigured && db) {
+      try {
+        await Promise.race([
+          setDoc(doc(db, 'capsules', cleanCapsule.id), cleanCapsule),
+          new Promise((_, reject) =>
+            setTimeout(() => reject(new Error('Firestore timeout')), 2000)
+          ),
+        ]);
+      } catch (fsErr) {
+        console.warn('Firestore addCapsule warning:', fsErr.code || fsErr.message);
+      }
     }
     return updated;
   },
@@ -517,13 +527,6 @@ export const storageService = {
   // Kapsül güncelle (kilit açma / yeni anı ekleme)
   async updateCapsule(capsuleId, updates, currentList) {
     const cleanUpdates = JSON.parse(JSON.stringify(updates));
-    if (isFirebaseConfigured && db) {
-      try {
-        await updateDoc(doc(db, 'capsules', capsuleId), cleanUpdates);
-      } catch (fsErr) {
-        console.warn('Firestore updateCapsule warning:', fsErr.code || fsErr.message);
-      }
-    }
     const updated = (currentList || []).map((c) =>
       c.id === capsuleId ? { ...c, ...cleanUpdates } : c
     );
@@ -531,6 +534,19 @@ export const storageService = {
       await AsyncStorage.setItem(CAPSULES_STORAGE_KEY, JSON.stringify(updated));
     } catch (asErr) {
       console.warn('AsyncStorage update warning:', asErr.message);
+    }
+
+    if (isFirebaseConfigured && db) {
+      try {
+        await Promise.race([
+          updateDoc(doc(db, 'capsules', capsuleId), cleanUpdates),
+          new Promise((_, reject) =>
+            setTimeout(() => reject(new Error('Firestore timeout')), 2000)
+          ),
+        ]);
+      } catch (fsErr) {
+        console.warn('Firestore updateCapsule warning:', fsErr.code || fsErr.message);
+      }
     }
     return updated;
   },
