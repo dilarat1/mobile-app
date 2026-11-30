@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { View, Text, Image, TouchableOpacity, StyleSheet, Alert, TextInput } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { colors } from '../theme/colors';
+import { toPersistentImageUri } from '../utils/mediaUtils';
 import { isTimeReached, formatRemainingTime, checkLocationLock } from '../utils/lockUtils';
 import LockBadges from './LockBadges';
 import InstaxFrame from './InstaxFrame';
@@ -8,7 +10,13 @@ import CassettePlayer from './CassettePlayer';
 import PostItNote from './PostItNote';
 import VideoMemoryCard from './VideoMemoryCard';
 
-export default function CapsuleCard({ capsule, currentUser, onUnlockSuccess, onPressCard }) {
+export default function CapsuleCard({
+  capsule,
+  currentUser,
+  onUnlockSuccess,
+  onPressCard,
+  onAddMemory,
+}) {
   const [isUnlocked, setIsUnlocked] = useState(capsule.isUnlocked);
   const [showRiddleModal, setShowRiddleModal] = useState(false);
   const [riddleAnswer, setRiddleAnswer] = useState('');
@@ -96,6 +104,64 @@ export default function CapsuleCard({ capsule, currentUser, onUnlockSuccess, onP
   const toggleLike = () => {
     setIsLiked(!isLiked);
     setLikeCount(isLiked ? likeCount - 1 : likeCount + 1);
+  };
+
+  // Eksik / yüklenemeyen Polaroid çerçevesine doğrudan galeriden kalıcı fotoğraf seçme
+  const handlePickPhotoForCapsule = async (memoryId = null) => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: true,
+        selectionLimit: 6,
+        quality: 0.7,
+        base64: true,
+      });
+
+      if (!result.canceled && result.assets && result.assets.length > 0 && onAddMemory) {
+        const converted = [];
+        for (const asset of result.assets) {
+          const uri = await toPersistentImageUri(asset);
+          if (uri) converted.push(uri);
+        }
+        if (converted.length === 0) return;
+
+        if (memoryId) {
+          // İlk seçilen görseli mevcut çerçeveye koy
+          await onAddMemory(
+            capsule.id,
+            { image: converted[0] },
+            { replaceMemoryId: memoryId }
+          );
+          // Birden fazla seçildiyse kalanları yeni polaroid olarak ekle
+          if (converted.length > 1) {
+            const extraPolaroids = converted.slice(1).map((uri, idx) => ({
+              id: `mem_${Date.now()}_extra_${idx}`,
+              type: 'polaroid',
+              image: uri,
+              caption: capsule.title,
+              date: capsule.createdAt,
+              rotation: idx % 2 === 0 ? '2deg' : '-2deg',
+              tapeColor: colors.washiKraft,
+            }));
+            await onAddMemory(capsule.id, extraPolaroids);
+          }
+        } else {
+          // previewCover çerçevesi için seçilen tüm fotoğrafları polaroid listesine ekle
+          const newPolaroids = converted.map((uri, idx) => ({
+            id: `mem_${Date.now()}_img_${idx}`,
+            type: 'polaroid',
+            image: uri,
+            caption: capsule.title,
+            date: capsule.createdAt,
+            rotation: idx % 2 === 0 ? '-2deg' : '2deg',
+            tapeColor: colors.washiKraft,
+          }));
+          await onAddMemory(capsule.id, newPolaroids);
+        }
+      }
+    } catch (e) {
+      Alert.alert('Hata', 'Görsel seçilirken bir sorun oluştu.');
+    }
   };
 
   return (
@@ -190,6 +256,7 @@ export default function CapsuleCard({ capsule, currentUser, onUnlockSuccess, onP
                 date={capsule.createdAt}
                 rotation="-2deg"
                 tapeColor={colors.washiKraft}
+                onPickReplacement={() => handlePickPhotoForCapsule(null)}
               />
             )}
 
@@ -205,6 +272,7 @@ export default function CapsuleCard({ capsule, currentUser, onUnlockSuccess, onP
                     date={mem.date}
                     rotation={mem.rotation}
                     tapeColor={mem.tapeColor}
+                    onPickReplacement={() => handlePickPhotoForCapsule(mem.id)}
                   />
                 );
               }

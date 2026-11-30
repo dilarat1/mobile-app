@@ -18,6 +18,7 @@ export default function FeedScreen({
   onNavigateToCreate,
   onSelectCapsule,
   onUnlockCapsule,
+  onAddMemory,
 }) {
   return (
     <View style={styles.container}>
@@ -38,6 +39,7 @@ export default function FeedScreen({
             currentUser={currentUser}
             onPressCard={() => onSelectCapsule && onSelectCapsule(item)}
             onUnlockSuccess={onUnlockCapsule}
+            onAddMemory={onAddMemory}
           />
         )}
         contentContainerStyle={styles.listContent}

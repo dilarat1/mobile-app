@@ -116,17 +116,36 @@ export default function CapsuleDetailModal({
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
+        allowsMultipleSelection: true,
+        selectionLimit: 6,
         quality: 0.7,
         base64: true,
       });
-      if (!result.canceled && result.assets && result.assets.length > 0) {
-        const persistentUri = await toPersistentImageUri(result.assets[0]);
-        if (persistentUri && onAddMemory) {
+      if (!result.canceled && result.assets && result.assets.length > 0 && onAddMemory) {
+        const converted = [];
+        for (const asset of result.assets) {
+          const persistentUri = await toPersistentImageUri(asset);
+          if (persistentUri) converted.push(persistentUri);
+        }
+        if (converted.length === 0) return;
+
+        if (memoryId) {
           onAddMemory(
             capsule.id,
-            { image: persistentUri },
+            { image: converted[0] },
             { replaceMemoryId: memoryId }
           );
+        } else {
+          const newPolaroids = converted.map((uri, idx) => ({
+            id: `mem_${Date.now()}_img_${idx}`,
+            type: 'polaroid',
+            image: uri,
+            caption: capsule.title,
+            date: capsule.createdAt,
+            rotation: idx % 2 === 0 ? '-2deg' : '2deg',
+            tapeColor: colors.washiKraft,
+          }));
+          onAddMemory(capsule.id, newPolaroids);
         }
       }
     } catch (e) {
@@ -355,6 +374,7 @@ export default function CapsuleDetailModal({
                     date={capsule.createdAt}
                     rotation="-2deg"
                     tapeColor={colors.washiKraft}
+                    onPickReplacement={() => handleReplacePolaroidImage(null)}
                   />
                 )}
 

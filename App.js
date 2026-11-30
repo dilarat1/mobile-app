@@ -200,6 +200,7 @@ function MainApp() {
             onNavigateToCreate={() => setCurrentTab('create')}
             onSelectCapsule={(cap) => setSelectedCapsule(cap)}
             onUnlockCapsule={handleUnlockCapsule}
+            onAddMemory={handleAddMemory}
           />
         )}
 
