@@ -51,13 +51,27 @@ export default function LockBadges({ locks, lockType, isUnlocked }) {
           <View style={[styles.badge, styles.locationBadge]}>
             <Text style={styles.badgeIcon}>📍</Text>
             <View style={styles.badgeContent}>
-              <Text style={styles.badgeLabel}>Mekan Şartı</Text>
-              <Text style={styles.badgeValue} numberOfLines={1}>
-                {location.name}
+              <Text style={styles.badgeLabel}>
+                {location.mode === 'perUser' ? 'Kişiye Özel Mekan Şartı' : 'Mekan Şartı'}
               </Text>
-              <Text style={styles.badgeSubValue}>
-                {location.isNearby ? '✨ Mekandasın! (Kilit Açılabilir)' : `Yaklaşık ${location.distanceMeters}m uzakta`}
-              </Text>
+              {location.mode === 'perUser' && location.perUserLocations ? (
+                Object.values(location.perUserLocations).map((item) => (
+                  <Text key={item.userId} style={styles.badgeValue} numberOfLines={1}>
+                    {item.userName}: {item.name}
+                  </Text>
+                ))
+              ) : (
+                <>
+                  <Text style={styles.badgeValue} numberOfLines={1}>
+                    {location.name}
+                  </Text>
+                  <Text style={styles.badgeSubValue}>
+                    {location.isNearby
+                      ? 'Mekandasın! (Kilit Açılabilir)'
+                      : `Yarıçap: ${location.radiusMeters || 100}m`}
+                  </Text>
+                </>
+              )}
             </View>
           </View>
         )}

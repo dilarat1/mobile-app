@@ -53,7 +53,12 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
   );
 
   const [locationLockEnabled, setLocationLockEnabled] = useState(false);
+  const [locationMode, setLocationMode] = useState('shared'); // 'shared' | 'perUser'
   const [selectedLocationObj, setSelectedLocationObj] = useState(null);
+  const [perUserLocations, setPerUserLocations] = useState({});
+  const [activeLocationUserId, setActiveLocationUserId] = useState(
+    currentUser?.id || 'self'
+  );
 
   const [riddleLockEnabled, setRiddleLockEnabled] = useState(false);
   const [riddleQuestion, setRiddleQuestion] = useState('');
@@ -160,7 +165,10 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
     ]);
     setSelectedTimePreset('1hafta');
     setSelectedDateObj(new Date(Date.now() + 7 * 86400000));
+    setLocationMode('shared');
     setSelectedLocationObj(null);
+    setPerUserLocations({});
+    setActiveLocationUserId(currentUser?.id || 'self');
     setRiddleQuestion('');
     setRiddleAnswer('');
     setRiddleHint('');
@@ -184,9 +192,19 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
       return;
     }
 
-    if (locationLockEnabled && !selectedLocationObj) {
+    const isPerUserLoc = locationLockEnabled && locationMode === 'perUser' && taggedUsers.length > 1;
+    if (locationLockEnabled && !isPerUserLoc && !selectedLocationObj) {
       setFormError('Mekan kilidi seçtiysen haritadan veya GPS ile bir konum seç.');
       return;
+    }
+    if (isPerUserLoc) {
+      const missingUsers = taggedUsers.filter((u) => !perUserLocations[u.id]);
+      if (missingUsers.length > 0) {
+        setFormError(
+          `Lütfen tüm kişiler için konum seç: ${missingUsers.map((u) => u.name).join(', ')}`
+        );
+        return;
+      }
     }
 
     if (riddleLockEnabled && (!riddleQuestion.trim() || !riddleAnswer.trim())) {
@@ -281,11 +299,15 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
         },
         location: {
           enabled: locationLockEnabled,
-          name: selectedLocationObj?.name || '',
-          fullAddress: selectedLocationObj?.fullAddress || '',
-          latitude: selectedLocationObj?.latitude || null,
-          longitude: selectedLocationObj?.longitude || null,
-          radiusMeters: selectedLocationObj?.radiusMeters || 100,
+          mode: isPerUserLoc ? 'perUser' : 'shared',
+          name: isPerUserLoc
+            ? 'Kişiye Özel Konumlar'
+            : selectedLocationObj?.name || '',
+          fullAddress: isPerUserLoc ? '' : selectedLocationObj?.fullAddress || '',
+          latitude: isPerUserLoc ? null : selectedLocationObj?.latitude || null,
+          longitude: isPerUserLoc ? null : selectedLocationObj?.longitude || null,
+          radiusMeters: isPerUserLoc ? 100 : selectedLocationObj?.radiusMeters || 100,
+          perUserLocations: isPerUserLoc ? perUserLocations : null,
           distanceMeters: 0,
           isNearby: false,
         },
@@ -607,11 +629,118 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
 
             {locationLockEnabled && (
               <View style={styles.lockDetails}>
-                <Text style={styles.inputLabel}>Açılacağı Mekanı Ara veya GPS ile Seç *</Text>
-                <LocationPickerField
-                  selectedLocation={selectedLocationObj}
-                  onSelectLocation={setSelectedLocationObj}
-                />
+                {taggedUsers.length > 1 && (
+                  <View style={styles.locModeRow}>
+                    <TouchableOpacity
+                      style={[
+                        styles.locModePill,
+                        locationMode === 'shared' && styles.locModePillActive,
+                      ]}
+                      onPress={() => setLocationMode('shared')}
+                    >
+                      <Text
+                        style={[
+                          styles.locModeText,
+                          locationMode === 'shared' && styles.locModeTextActive,
+                        ]}
+                      >
+                        Ortak Tek Konum
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[
+                        styles.locModePill,
+                        locationMode === 'perUser' && styles.locModePillActive,
+                      ]}
+                      onPress={() => {
+                        setLocationMode('perUser');
+                        setActiveLocationUserId(taggedUsers[0].id);
+                      }}
+                    >
+                      <Text
+                        style={[
+                          styles.locModeText,
+                          locationMode === 'perUser' && styles.locModeTextActive,
+                        ]}
+                      >
+                        Kişiye Özel Konum
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+
+                {locationMode === 'perUser' && taggedUsers.length > 1 ? (
+                  <View>
+                    <Text style={styles.presetLabel}>
+                      Konum atamak için kişiyi seç:
+                    </Text>
+                    <View style={styles.perUserPillsRow}>
+                      {taggedUsers.map((u) => {
+                        const isActive = activeLocationUserId === u.id;
+                        const hasLoc = !!perUserLocations[u.id];
+                        return (
+                          <TouchableOpacity
+                            key={u.id}
+                            style={[
+                              styles.perUserPill,
+                              isActive && styles.perUserPillActive,
+                            ]}
+                            onPress={() => setActiveLocationUserId(u.id)}
+                          >
+                            <Text
+                              style={[
+                                styles.perUserPillText,
+                                isActive && styles.perUserPillTextActive,
+                              ]}
+                            >
+                              {u.name}
+                            </Text>
+                            {hasLoc && (
+                              <Ionicons
+                                name="checkmark-circle"
+                                size={13}
+                                color={isActive ? '#FFFFFF' : '#2E6B3E'}
+                              />
+                            )}
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+
+                    <LocationPickerField
+                      key={activeLocationUserId}
+                      selectedLocation={perUserLocations[activeLocationUserId] || null}
+                      onSelectLocation={(place) => {
+                        const targetUser = taggedUsers.find(
+                          (u) => u.id === activeLocationUserId
+                        );
+                        setPerUserLocations((prev) => {
+                          const next = { ...prev };
+                          if (!place) {
+                            delete next[activeLocationUserId];
+                          } else {
+                            next[activeLocationUserId] = {
+                              ...place,
+                              userId: activeLocationUserId,
+                              userName: targetUser?.name || 'Kullanıcı',
+                            };
+                          }
+                          return next;
+                        });
+                      }}
+                    />
+                  </View>
+                ) : (
+                  <>
+                    <Text style={styles.inputLabel}>
+                      Açılacağı Mekanı Ara veya GPS ile Seç *
+                    </Text>
+                    <LocationPickerField
+                      selectedLocation={selectedLocationObj}
+                      onSelectLocation={setSelectedLocationObj}
+                    />
+                  </>
+                )}
               </View>
             )}
           </View>
@@ -1213,5 +1342,60 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     color: colors.burgundyDark,
+  },
+  locModeRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 10,
+  },
+  locModePill: {
+    flex: 1,
+    paddingVertical: 7,
+    borderRadius: 8,
+    backgroundColor: '#FFFDF9',
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    alignItems: 'center',
+  },
+  locModePillActive: {
+    backgroundColor: colors.burgundy,
+    borderColor: colors.burgundyDark,
+  },
+  locModeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.textSecondary,
+  },
+  locModeTextActive: {
+    color: '#FFFFFF',
+  },
+  perUserPillsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 10,
+  },
+  perUserPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 12,
+    backgroundColor: '#FFFDF9',
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+  },
+  perUserPillActive: {
+    backgroundColor: colors.burgundy,
+    borderColor: colors.burgundyDark,
+  },
+  perUserPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  perUserPillTextActive: {
+    color: '#FFFFFF',
   },
 });
