@@ -771,7 +771,9 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
                   onChangeText={setRiddleQuestion}
                 />
 
-                <Text style={styles.inputLabel}>Doğru Cevap (Şifre) *</Text>
+                <Text style={styles.inputLabel}>
+                  Doğru Cevap (Şifre) * (Büyük/küçük harf duyarsız)
+                </Text>
                 <TextInput
                   style={styles.textInput}
                   placeholder="Kilidi açacak cevabı yaz..."

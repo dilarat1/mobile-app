@@ -59,10 +59,12 @@ export default function CapsuleDetailModal({
     Alert.alert('🔒 Kilit Şartları', 'Bu kapsülü açabilmek için tüm kilit koşullarının sağlanması gerekir.');
   };
 
-  // Bilmece cevabı kontrolü
+  // Bilmece cevabı kontrolü (Türkçe büyük/küçük harf duyarsız)
   const handleCheckRiddle = () => {
-    const correct = capsule.locks.riddle?.answer?.toLowerCase()?.trim();
-    if (riddleAnswer.toLowerCase().trim() === correct) {
+    const correct = (capsule.locks.riddle?.answer || '')
+      .toLocaleLowerCase('tr-TR')
+      .trim();
+    if (riddleAnswer.toLocaleLowerCase('tr-TR').trim() === correct) {
       setShowRiddleInput(false);
       setIsUnlocked(true);
       if (onUnlock) onUnlock(capsule.id);

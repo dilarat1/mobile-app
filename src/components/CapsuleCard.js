@@ -40,10 +40,12 @@ export default function CapsuleCard({ capsule, onUnlockSuccess, onPressCard }) {
     Alert.alert('🔒 Kilit Şartları', 'Bu kapsülü açmak için belirtilen kilit şartlarının tamamlanması gerekiyor.');
   };
 
-  // Bilmece cevabını kontrol etme
+  // Bilmece cevabını kontrol etme (Türkçe büyük/küçük harf duyarsız)
   const handleCheckAnswer = () => {
-    const correctAnswer = capsule.locks.riddle?.answer?.toLowerCase()?.trim();
-    if (riddleAnswer.toLowerCase().trim() === correctAnswer) {
+    const correctAnswer = (capsule.locks.riddle?.answer || '')
+      .toLocaleLowerCase('tr-TR')
+      .trim();
+    if (riddleAnswer.toLocaleLowerCase('tr-TR').trim() === correctAnswer) {
       setShowRiddleModal(false);
       setIsUnlocked(true);
       setIsExpanded(true);
