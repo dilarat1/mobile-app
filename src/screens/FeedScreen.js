@@ -14,6 +14,7 @@ import CapsuleCard from '../components/CapsuleCard';
 
 export default function FeedScreen({
   capsules = [],
+  currentUser,
   onNavigateToCreate,
   onSelectCapsule,
   onUnlockCapsule,
@@ -34,6 +35,7 @@ export default function FeedScreen({
         renderItem={({ item }) => (
           <CapsuleCard
             capsule={item}
+            currentUser={currentUser}
             onPressCard={() => onSelectCapsule && onSelectCapsule(item)}
             onUnlockSuccess={onUnlockCapsule}
           />

@@ -1,18 +1,19 @@
 import React, { useState } from 'react';
 import { View, Text, Image, TouchableOpacity, StyleSheet, Alert, TextInput } from 'react-native';
 import { colors } from '../theme/colors';
-import { isTimeReached, formatRemainingTime } from '../utils/lockUtils';
+import { isTimeReached, formatRemainingTime, checkLocationLock } from '../utils/lockUtils';
 import LockBadges from './LockBadges';
 import InstaxFrame from './InstaxFrame';
 import CassettePlayer from './CassettePlayer';
 import PostItNote from './PostItNote';
 import VideoMemoryCard from './VideoMemoryCard';
 
-export default function CapsuleCard({ capsule, onUnlockSuccess, onPressCard }) {
+export default function CapsuleCard({ capsule, currentUser, onUnlockSuccess, onPressCard }) {
   const [isUnlocked, setIsUnlocked] = useState(capsule.isUnlocked);
   const [showRiddleModal, setShowRiddleModal] = useState(false);
   const [riddleAnswer, setRiddleAnswer] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
+  const [isCheckingLoc, setIsCheckingLoc] = useState(false);
   const [isLiked, setIsLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(capsule.collaboratorCount * 3 + 2);
   const [isExpanded, setIsExpanded] = useState(capsule.isUnlocked);
@@ -20,7 +21,7 @@ export default function CapsuleCard({ capsule, onUnlockSuccess, onPressCard }) {
   const unlocked = isUnlocked || capsule.isUnlocked;
 
   // Kilit açma butonu tıklama mantığı
-  const handleUnlockPress = () => {
+  const handleUnlockPress = async () => {
     setStatusMsg('');
     const timeOk = isTimeReached(capsule.locks.time);
 
@@ -38,12 +39,19 @@ export default function CapsuleCard({ capsule, onUnlockSuccess, onPressCard }) {
       return;
     }
 
-    // 3. Mekan kilidi varsa ve yakında değilse
-    if (capsule.locks.location?.enabled && !capsule.locks.location.isNearby) {
-      const msg = `Bu kapsülü açmak için belirlenen konumda (${capsule.locks.location.name}) olmalısın.`;
-      setStatusMsg(msg);
-      Alert.alert('Mekan Şartı', msg);
-      return;
+    // 3. Mekan kilidi varsa gerçek GPS konumunu kontrol et
+    if (capsule.locks.location?.enabled) {
+      setIsCheckingLoc(true);
+      try {
+        const locRes = await checkLocationLock(capsule.locks.location, currentUser);
+        if (!locRes.ok) {
+          setStatusMsg(locRes.msg);
+          Alert.alert('Mekan Şartı', locRes.msg);
+          return;
+        }
+      } finally {
+        setIsCheckingLoc(false);
+      }
     }
 
     // Tüm şartlar sağlandı -> Kapsülü Aç!
@@ -54,17 +62,24 @@ export default function CapsuleCard({ capsule, onUnlockSuccess, onPressCard }) {
   };
 
   // Bilmece cevabını kontrol etme (Türkçe büyük/küçük harf duyarsız)
-  const handleCheckAnswer = () => {
+  const handleCheckAnswer = async () => {
     setStatusMsg('');
     const correctAnswer = (capsule.locks.riddle?.answer || '')
       .toLocaleLowerCase('tr-TR')
       .trim();
     if (riddleAnswer.toLocaleLowerCase('tr-TR').trim() === correctAnswer) {
       setShowRiddleModal(false);
-      // Eğer mekan kilidi yoksa (veya yakındaysa) ve zaman da uygunsa aç
-      if (capsule.locks.location?.enabled && !capsule.locks.location.isNearby) {
-        setStatusMsg(`Şifre doğru! Şimdi konum şartını (${capsule.locks.location.name}) sağlaman gerekiyor.`);
-        return;
+      if (capsule.locks.location?.enabled) {
+        setIsCheckingLoc(true);
+        try {
+          const locRes = await checkLocationLock(capsule.locks.location, currentUser);
+          if (!locRes.ok) {
+            setStatusMsg(`Şifre doğru! Ancak konum şartı sağlanmadı: ${locRes.msg}`);
+            return;
+          }
+        } finally {
+          setIsCheckingLoc(false);
+        }
       }
       setIsUnlocked(true);
       setIsExpanded(true);
@@ -139,14 +154,20 @@ export default function CapsuleCard({ capsule, onUnlockSuccess, onPressCard }) {
             </Text>
 
             {/* Kilit Açma Butonu */}
-            <TouchableOpacity style={styles.unlockActionBtn} onPress={handleUnlockPress}>
+            <TouchableOpacity
+              style={styles.unlockActionBtn}
+              onPress={handleUnlockPress}
+              disabled={isCheckingLoc}
+            >
               <Text style={styles.unlockActionBtnText}>
-                {capsule.locks.time?.enabled && !isTimeReached(capsule.locks.time)
+                {isCheckingLoc
+                  ? 'Konum Kontrol Ediliyor...'
+                  : capsule.locks.time?.enabled && !isTimeReached(capsule.locks.time)
                   ? `Açılış Bekleniyor (${formatRemainingTime(capsule.locks.time)})`
                   : capsule.locks.riddle?.enabled
                   ? 'Şifreyi / Soruyu Yanıtla'
-                  : capsule.locks.location?.enabled && !capsule.locks.location?.isNearby
-                  ? 'Konum Şartı Gerekli'
+                  : capsule.locks.location?.enabled
+                  ? 'Konumu Doğrula ve Aç'
                   : 'Kapsülü Aç'}
               </Text>
             </TouchableOpacity>

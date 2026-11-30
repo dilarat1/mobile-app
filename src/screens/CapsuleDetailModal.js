@@ -12,7 +12,7 @@ import {
   Platform,
 } from 'react-native';
 import { colors } from '../theme/colors';
-import { isTimeReached, formatRemainingTime } from '../utils/lockUtils';
+import { isTimeReached, formatRemainingTime, checkLocationLock } from '../utils/lockUtils';
 import LockBadges from '../components/LockBadges';
 import InstaxFrame from '../components/InstaxFrame';
 import CassettePlayer from '../components/CassettePlayer';
@@ -32,6 +32,7 @@ export default function CapsuleDetailModal({
   const [showRiddleInput, setShowRiddleInput] = useState(false);
   const [riddleAnswer, setRiddleAnswer] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
+  const [isCheckingLoc, setIsCheckingLoc] = useState(false);
   const [showAddMemoryModal, setShowAddMemoryModal] = useState(false);
   const [newPostItText, setNewPostItText] = useState('');
 
@@ -40,7 +41,7 @@ export default function CapsuleDetailModal({
   const unlocked = isUnlocked || capsule.isUnlocked;
 
   // Kilit açma işlemi
-  const handleTryUnlock = () => {
+  const handleTryUnlock = async () => {
     setStatusMsg('');
     const timeOk = isTimeReached(capsule.locks.time);
 
@@ -56,11 +57,18 @@ export default function CapsuleDetailModal({
       return;
     }
 
-    if (capsule.locks.location?.enabled && !capsule.locks.location.isNearby) {
-      const msg = `Bu kapsülü açmak için belirlenen konumda (${capsule.locks.location.name}) olmalısın.`;
-      setStatusMsg(msg);
-      Alert.alert('Mekan Şartı', msg);
-      return;
+    if (capsule.locks.location?.enabled) {
+      setIsCheckingLoc(true);
+      try {
+        const locRes = await checkLocationLock(capsule.locks.location, currentUser);
+        if (!locRes.ok) {
+          setStatusMsg(locRes.msg);
+          Alert.alert('Mekan Şartı', locRes.msg);
+          return;
+        }
+      } finally {
+        setIsCheckingLoc(false);
+      }
     }
 
     setIsUnlocked(true);
@@ -69,17 +77,32 @@ export default function CapsuleDetailModal({
   };
 
   // Bilmece cevabı kontrolü (Türkçe büyük/küçük harf duyarsız)
-  const handleCheckRiddle = () => {
+  const handleCheckRiddle = async () => {
+    setStatusMsg('');
     const correct = (capsule.locks.riddle?.answer || '')
       .toLocaleLowerCase('tr-TR')
       .trim();
     if (riddleAnswer.toLocaleLowerCase('tr-TR').trim() === correct) {
       setShowRiddleInput(false);
+      if (capsule.locks.location?.enabled) {
+        setIsCheckingLoc(true);
+        try {
+          const locRes = await checkLocationLock(capsule.locks.location, currentUser);
+          if (!locRes.ok) {
+            setStatusMsg(`Şifre doğru! Ancak konum şartı sağlanmadı: ${locRes.msg}`);
+            return;
+          }
+        } finally {
+          setIsCheckingLoc(false);
+        }
+      }
       setIsUnlocked(true);
       if (onUnlock) onUnlock(capsule.id);
-      Alert.alert('✨ Doğru Cevap!', 'Tebrikler! Mühür kırıldı ve tüm anılar açıldı!');
+      Alert.alert('Doğru Cevap!', 'Tebrikler! Mühür kırıldı ve tüm anılar açıldı!');
     } else {
-      Alert.alert('❌ Hatalı', 'Yanlış cevap! İpucuna tekrar bakarak dene.');
+      const msg = 'Yanlış cevap! İpucuna tekrar bakarak dene.';
+      setStatusMsg(msg);
+      Alert.alert('Hatalı', msg);
     }
   };
 
@@ -182,14 +205,20 @@ export default function CapsuleDetailModal({
                   </Text>
                 ) : null}
 
-                <TouchableOpacity style={styles.unlockBtn} onPress={handleTryUnlock}>
+                <TouchableOpacity
+                  style={styles.unlockBtn}
+                  onPress={handleTryUnlock}
+                  disabled={isCheckingLoc}
+                >
                   <Text style={styles.unlockBtnText}>
-                    {capsule.locks.time?.enabled && !isTimeReached(capsule.locks.time)
+                    {isCheckingLoc
+                      ? 'Konum Kontrol Ediliyor...'
+                      : capsule.locks.time?.enabled && !isTimeReached(capsule.locks.time)
                       ? `Açılış Bekleniyor (${formatRemainingTime(capsule.locks.time)})`
                       : capsule.locks.riddle?.enabled
                       ? 'Gizli Soruyu Cevapla & Aç'
-                      : capsule.locks.location?.enabled && !capsule.locks.location?.isNearby
-                      ? 'Konum Şartı Gerekli'
+                      : capsule.locks.location?.enabled
+                      ? 'Konumu Doğrula ve Aç'
                       : 'Kapsülü Aç'}
                   </Text>
                 </TouchableOpacity>

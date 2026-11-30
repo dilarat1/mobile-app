@@ -179,6 +179,7 @@ function MainApp() {
         {currentTab === 'feed' && (
           <FeedScreen
             capsules={capsulesList.filter((c) => c.visibility !== 'inbox')}
+            currentUser={currentUser}
             onNavigateToCreate={() => setCurrentTab('create')}
             onSelectCapsule={(cap) => setSelectedCapsule(cap)}
             onUnlockCapsule={handleUnlockCapsule}
