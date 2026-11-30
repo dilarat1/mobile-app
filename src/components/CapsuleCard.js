@@ -5,6 +5,7 @@ import LockBadges from './LockBadges';
 import InstaxFrame from './InstaxFrame';
 import CassettePlayer from './CassettePlayer';
 import PostItNote from './PostItNote';
+import VideoMemoryCard from './VideoMemoryCard';
 
 export default function CapsuleCard({ capsule, onUnlockSuccess, onPressCard }) {
   const [isUnlocked, setIsUnlocked] = useState(capsule.isUnlocked);
@@ -141,6 +142,17 @@ export default function CapsuleCard({ capsule, onUnlockSuccess, onPressCard }) {
                   caption={mem.caption}
                   date={mem.date}
                   rotation={mem.rotation}
+                  tapeColor={mem.tapeColor}
+                />
+              );
+            }
+            if (mem.type === 'video') {
+              return (
+                <VideoMemoryCard
+                  key={mem.id}
+                  uri={mem.uri}
+                  caption={mem.caption}
+                  date={mem.date}
                   tapeColor={mem.tapeColor}
                 />
               );

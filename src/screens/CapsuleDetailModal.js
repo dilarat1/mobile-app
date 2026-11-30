@@ -16,6 +16,7 @@ import LockBadges from '../components/LockBadges';
 import InstaxFrame from '../components/InstaxFrame';
 import CassettePlayer from '../components/CassettePlayer';
 import PostItNote from '../components/PostItNote';
+import VideoMemoryCard from '../components/VideoMemoryCard';
 
 export default function CapsuleDetailModal({
   visible,
@@ -226,6 +227,17 @@ export default function CapsuleDetailModal({
                         caption={mem.caption}
                         date={mem.date}
                         rotation={mem.rotation || '-2deg'}
+                        tapeColor={mem.tapeColor}
+                      />
+                    );
+                  }
+                  if (mem.type === 'video') {
+                    return (
+                      <VideoMemoryCard
+                        key={mem.id}
+                        uri={mem.uri}
+                        caption={mem.caption}
+                        date={mem.date}
                         tapeColor={mem.tapeColor}
                       />
                     );

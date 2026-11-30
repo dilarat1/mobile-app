@@ -66,16 +66,19 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
   const [riddleHint, setRiddleHint] = useState('');
 
   // 3. İlk Anı / Scrapbook Öğesi
-  const [memoryType, setMemoryType] = useState('polaroid'); // 'polaroid', 'cassette', 'postit'
+  const [memoryType, setMemoryType] = useState('polaroid'); // 'polaroid', 'video', 'cassette', 'postit'
   const [pickedImageUri, setPickedImageUri] = useState(null);
   const [polaroidCaption, setPolaroidCaption] = useState('');
+  const [pickedVideoUri, setPickedVideoUri] = useState(null);
+  const [videoCaption, setVideoCaption] = useState('');
   const [tapeColor, setTapeColor] = useState(colors.washiKraft);
   const [cassetteTitle, setCassetteTitle] = useState('');
   const [postItContent, setPostItContent] = useState('');
   const [postItColor, setPostItColor] = useState('#FFF6D1');
 
-  // Form hata mesajı
+  // Form hata ve gönderim durumu
   const [formError, setFormError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Galeriden fotoğraf seçme
   const handlePickImage = async () => {
@@ -84,7 +87,7 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
         mediaTypes: ['images'],
         allowsEditing: true,
         aspect: [4, 3],
-        quality: 0.8,
+        quality: 0.4,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
@@ -92,6 +95,23 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
       }
     } catch (err) {
       Alert.alert('Hata', 'Fotoğraf seçilirken bir sorun oluştu.');
+    }
+  };
+
+  // Galeriden kısa video seçme (maks. 30 saniye)
+  const handlePickVideo = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['videos'],
+        videoMaxDuration: 30,
+        quality: 0.5,
+      });
+
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        setPickedVideoUri(result.assets[0].uri);
+      }
+    } catch (err) {
+      Alert.alert('Hata', 'Video seçilirken bir sorun oluştu.');
     }
   };
 
@@ -174,12 +194,14 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
     setRiddleHint('');
     setPickedImageUri(null);
     setPolaroidCaption('');
+    setPickedVideoUri(null);
+    setVideoCaption('');
     setCassetteTitle('');
     setPostItContent('');
   };
 
   // Kapsülü Mühürle & Kaydet
-  const handleSealCapsule = () => {
+  const handleSealCapsule = async () => {
     setFormError('');
 
     if (!title.trim()) {
@@ -245,6 +267,15 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
         caption: polaroidCaption.trim() || 'Anı karesi',
         date: todayStr,
         rotation: '-2deg',
+        tapeColor: tapeColor,
+      });
+    } else if (memoryType === 'video' && (pickedVideoUri || videoCaption.trim())) {
+      initialMemories.push({
+        id: `mem_${Date.now()}_1`,
+        type: 'video',
+        uri: pickedVideoUri || '',
+        caption: videoCaption.trim() || 'Kısa Video Anısı',
+        date: todayStr,
         tapeColor: tapeColor,
       });
     } else if (memoryType === 'cassette' && cassetteTitle.trim()) {
@@ -331,9 +362,16 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
       memories: initialMemories,
     };
 
-    resetForm();
-    if (onCapsuleCreated) {
-      onCapsuleCreated(newCapsule);
+    setIsSubmitting(true);
+    try {
+      if (onCapsuleCreated) {
+        await onCapsuleCreated(newCapsule);
+      }
+      resetForm();
+    } catch (err) {
+      setFormError('Kapsül kaydedilirken bir hata oluştu: ' + (err?.message || ''));
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -805,9 +843,10 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
 
           <View style={styles.memoryTypeRow}>
             {[
-              { id: 'polaroid', label: 'Polaroid', icon: 'camera-outline' },
-              { id: 'cassette', label: 'Ses Kasedi', icon: 'mic-outline' },
-              { id: 'postit', label: 'Post-it Not', icon: 'document-text-outline' },
+              { id: 'polaroid', label: 'Fotoğraf', icon: 'camera-outline' },
+              { id: 'video', label: 'Kısa Video', icon: 'videocam-outline' },
+              { id: 'cassette', label: 'Ses', icon: 'mic-outline' },
+              { id: 'postit', label: 'Not', icon: 'document-text-outline' },
             ].map((m) => {
               const active = memoryType === m.id;
               return (
@@ -882,6 +921,37 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
             </View>
           )}
 
+          {memoryType === 'video' && (
+            <View style={styles.memoryFormBox}>
+              <TouchableOpacity style={styles.pickPhotoBtn} onPress={handlePickVideo}>
+                <Ionicons name="videocam-outline" size={16} color={colors.burgundy} />
+                <Text style={styles.pickPhotoBtnText}>
+                  {pickedVideoUri
+                    ? 'Videoyu Değiştir (Maks. 30 sn)'
+                    : 'Galeriden Kısa Video Seç (Maks. 30 sn)'}
+                </Text>
+              </TouchableOpacity>
+
+              {pickedVideoUri && (
+                <View style={styles.videoSelectedBanner}>
+                  <Ionicons name="checkmark-circle" size={16} color="#215C32" />
+                  <Text style={styles.videoSelectedText}>
+                    Kısa video kapsüle eklendi
+                  </Text>
+                </View>
+              )}
+
+              <Text style={styles.inputLabel}>Video Altı Açıklaması</Text>
+              <TextInput
+                style={styles.textInput}
+                placeholder="Bu anı videosuna kısa bir not düş..."
+                placeholderTextColor="#998"
+                value={videoCaption}
+                onChangeText={setVideoCaption}
+              />
+            </View>
+          )}
+
           {memoryType === 'cassette' && (
             <View style={styles.memoryFormBox}>
               <Text style={styles.inputLabel}>Kaset Başlığı</Text>
@@ -932,15 +1002,29 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
           )}
         </View>
 
+        {formError ? (
+          <View style={styles.errorBanner}>
+            <Ionicons name="alert-circle-outline" size={16} color="#8B1E1E" />
+            <Text style={styles.errorText}>{formError}</Text>
+          </View>
+        ) : null}
+
         {/* 4. MÜHÜRLE BUTONU */}
         <TouchableOpacity
-          style={styles.sealButton}
+          style={[styles.sealButton, isSubmitting && { opacity: 0.7 }]}
           onPress={handleSealCapsule}
+          disabled={isSubmitting}
           activeOpacity={0.85}
         >
-          <Ionicons name="lock-closed" size={16} color={colors.goldStar} />
+          {isSubmitting ? (
+            <ActivityIndicator size="small" color="#FFFFFF" />
+          ) : (
+            <Ionicons name="lock-closed" size={16} color={colors.goldStar} />
+          )}
           <Text style={styles.sealButtonText}>
-            {destination === 'feed'
+            {isSubmitting
+              ? 'Kaydediliyor...'
+              : destination === 'feed'
               ? 'Mühürle ve Ana Akışta Paylaş'
               : 'Mühürle ve Mesaj Kutusuna Gönder'}
           </Text>
@@ -1399,5 +1483,22 @@ const styles = StyleSheet.create({
   },
   perUserPillTextActive: {
     color: '#FFFFFF',
+  },
+  videoSelectedBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#EDF7EE',
+    borderWidth: 1,
+    borderColor: '#B5DFB9',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginBottom: 8,
+  },
+  videoSelectedText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#215C32',
   },
 });

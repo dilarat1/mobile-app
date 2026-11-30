@@ -492,27 +492,46 @@ export const storageService = {
 
   // Yeni kapsül kaydet
   async addCapsule(newCapsule, currentList) {
-    const capsuleWithTs = {
-      ...newCapsule,
-      createdAtMs: Date.now(),
-    };
+    const cleanCapsule = JSON.parse(
+      JSON.stringify({
+        ...newCapsule,
+        createdAtMs: Date.now(),
+      })
+    );
     if (isFirebaseConfigured && db) {
-      await setDoc(doc(db, 'capsules', capsuleWithTs.id), capsuleWithTs);
+      try {
+        await setDoc(doc(db, 'capsules', cleanCapsule.id), cleanCapsule);
+      } catch (fsErr) {
+        console.warn('Firestore addCapsule warning:', fsErr.code || fsErr.message);
+      }
     }
-    const updated = [capsuleWithTs, ...(currentList || [])];
-    await AsyncStorage.setItem(CAPSULES_STORAGE_KEY, JSON.stringify(updated));
+    const updated = [cleanCapsule, ...(currentList || [])];
+    try {
+      await AsyncStorage.setItem(CAPSULES_STORAGE_KEY, JSON.stringify(updated));
+    } catch (asErr) {
+      console.warn('AsyncStorage save warning:', asErr.message);
+    }
     return updated;
   },
 
   // Kapsül güncelle (kilit açma / yeni anı ekleme)
   async updateCapsule(capsuleId, updates, currentList) {
+    const cleanUpdates = JSON.parse(JSON.stringify(updates));
     if (isFirebaseConfigured && db) {
-      await updateDoc(doc(db, 'capsules', capsuleId), updates);
+      try {
+        await updateDoc(doc(db, 'capsules', capsuleId), cleanUpdates);
+      } catch (fsErr) {
+        console.warn('Firestore updateCapsule warning:', fsErr.code || fsErr.message);
+      }
     }
     const updated = (currentList || []).map((c) =>
-      c.id === capsuleId ? { ...c, ...updates } : c
+      c.id === capsuleId ? { ...c, ...cleanUpdates } : c
     );
-    await AsyncStorage.setItem(CAPSULES_STORAGE_KEY, JSON.stringify(updated));
+    try {
+      await AsyncStorage.setItem(CAPSULES_STORAGE_KEY, JSON.stringify(updated));
+    } catch (asErr) {
+      console.warn('AsyncStorage update warning:', asErr.message);
+    }
     return updated;
   },
 };
