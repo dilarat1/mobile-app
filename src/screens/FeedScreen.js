@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   View,
   Text,
@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   StyleSheet,
   StatusBar,
-  ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
@@ -18,27 +17,6 @@ export default function FeedScreen({
   onNavigateToCreate,
   onSelectCapsule,
 }) {
-  const [selectedFilter, setSelectedFilter] = useState('all'); // 'all', 'group', 'locked', 'unlocked'
-
-  const totalCount = capsules.length;
-  const lockedCount = capsules.filter((c) => !c.isUnlocked).length;
-  const unlockedCount = capsules.filter((c) => c.isUnlocked).length;
-  const groupCount = capsules.filter((c) => c.isGroup).length;
-
-  const filteredCapsules = capsules.filter((item) => {
-    if (selectedFilter === 'group') return item.isGroup;
-    if (selectedFilter === 'locked') return !item.isUnlocked;
-    if (selectedFilter === 'unlocked') return item.isUnlocked;
-    return true;
-  });
-
-  const filterPills = [
-    { id: 'all', label: `Tümü (${totalCount})`, icon: 'layers-outline' },
-    { id: 'group', label: `Grupça (${groupCount})`, icon: 'people-outline' },
-    { id: 'locked', label: `Kilitli (${lockedCount})`, icon: 'lock-closed-outline' },
-    { id: 'unlocked', label: `Açılanlar (${unlockedCount})`, icon: 'lock-open-outline' },
-  ];
-
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor={colors.burgundyDark} />
@@ -48,44 +26,9 @@ export default function FeedScreen({
         subtitle="Anılarını Kilitle, Zamanı Gelince Aç"
       />
 
-      {/* İnce Filtre Sekmeleri */}
-      <View style={styles.filterBar}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterPillsRow}
-        >
-          {filterPills.map((pill) => {
-            const isSelected = selectedFilter === pill.id;
-            return (
-              <TouchableOpacity
-                key={pill.id}
-                style={[styles.filterPill, isSelected && styles.filterPillActive]}
-                onPress={() => setSelectedFilter(pill.id)}
-                activeOpacity={0.8}
-              >
-                <Ionicons
-                  name={pill.icon}
-                  size={13}
-                  color={isSelected ? '#FFFFFF' : colors.textSecondary}
-                />
-                <Text
-                  style={[
-                    styles.filterPillText,
-                    isSelected && styles.filterPillTextActive,
-                  ]}
-                >
-                  {pill.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
-
-      {/* Instagram Tarzı Kapsül Akışı */}
+      {/* Instagram Tarzı Saf Kapsül Akışı */}
       <FlatList
-        data={filteredCapsules}
+        data={capsules}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
           <CapsuleCard
@@ -119,19 +62,13 @@ export default function FeedScreen({
               />
             </View>
 
-            <Text style={styles.emptyTitle}>
-              {totalCount === 0
-                ? 'Akışın Henüz Boş'
-                : 'Bu Kategoride Kapsül Yok'}
-            </Text>
+            <Text style={styles.emptyTitle}>Akışın Henüz Boş</Text>
 
             <Text style={styles.emptySub}>
-              {totalCount === 0
-                ? 'Arkadaşlarınla ya da kendine özel sakladığın tüm kapsüller burada akışta görünecek.'
-                : 'Diğer sekmelere geçerek tüm kapsülleri görüntüleyebilirsin.'}
+              Arkadaşlarınla ya da kendine özel sakladığın tüm kapsüller burada akışta görünecek.
             </Text>
 
-            {totalCount === 0 && onNavigateToCreate && (
+            {onNavigateToCreate && (
               <TouchableOpacity
                 style={styles.emptyCtaBtn}
                 onPress={onNavigateToCreate}
@@ -153,44 +90,13 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
-  filterBar: {
-    paddingTop: 12,
-    paddingBottom: 6,
-  },
-  filterPillsRow: {
-    flexDirection: 'row',
-    gap: 8,
-    paddingHorizontal: 16,
-  },
-  filterPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    backgroundColor: colors.parchment,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-  },
-  filterPillActive: {
-    backgroundColor: colors.burgundy,
-    borderColor: colors.burgundyDark,
-  },
-  filterPillText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.textSecondary,
-  },
-  filterPillTextActive: {
-    color: '#FFFFFF',
-  },
   listContent: {
+    paddingTop: 12,
     paddingBottom: 40,
   },
   emptyCard: {
     marginHorizontal: 16,
-    marginTop: 28,
+    marginTop: 24,
     backgroundColor: colors.cardBg,
     borderRadius: 18,
     borderWidth: 1.5,
