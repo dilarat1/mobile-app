@@ -19,7 +19,49 @@ import InboxScreen from './src/screens/InboxScreen';
 import CapsuleDetailModal from './src/screens/CapsuleDetailModal';
 import GinghamHeader from './src/components/GinghamHeader';
 
+class ErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, errorMsg: '' };
+  }
+  static getDerivedStateFromError(error) {
+    return { hasError: true, errorMsg: error?.message || String(error) };
+  }
+  componentDidCatch(error) {
+    console.warn('App ErrorBoundary caught:', error?.message || error);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <View style={{ flex: 1, backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center', padding: 24 }}>
+          <Text style={{ fontSize: 16, fontWeight: '800', color: colors.burgundyDark, marginBottom: 8 }}>
+            Bir Hata Oluştu
+          </Text>
+          <Text style={{ fontSize: 12, color: colors.textSecondary, textAlign: 'center', marginBottom: 16 }}>
+            {this.state.errorMsg}
+          </Text>
+          <TouchableOpacity
+            style={{ backgroundColor: colors.burgundy, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 10 }}
+            onPress={() => this.setState({ hasError: false, errorMsg: '' })}
+          >
+            <Text style={{ color: '#FFF', fontWeight: '700' }}>Tekrar Dene</Text>
+          </TouchableOpacity>
+        </View>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
+  return (
+    <ErrorBoundary>
+      <MainApp />
+    </ErrorBoundary>
+  );
+}
+
+function MainApp() {
   const [currentTab, setCurrentTab] = useState('feed'); // 'feed', 'create', 'inbox'
   const [capsulesList, setCapsulesList] = useState([]);
   const [currentUser, setCurrentUser] = useState(null);

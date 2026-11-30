@@ -452,11 +452,21 @@ export const storageService = {
   // Kapsülleri canlı dinle (Firebase varsa gerçek zamanlı, yoksa yerel)
   subscribeToCapsules(onUpdate) {
     if (isFirebaseConfigured && db) {
-      const q = query(collection(db, 'capsules'), orderBy('createdAtMs', 'desc'));
-      return onSnapshot(q, (snapshot) => {
-        const list = snapshot.docs.map((d) => d.data());
-        onUpdate(list);
-      });
+      try {
+        const q = query(collection(db, 'capsules'), orderBy('createdAtMs', 'desc'));
+        return onSnapshot(
+          q,
+          (snapshot) => {
+            const list = snapshot.docs.map((d) => d.data());
+            onUpdate(list);
+          },
+          (err) => {
+            console.warn('Firestore snapshot warning:', err.code || err.message);
+          }
+        );
+      } catch (err) {
+        console.warn('Firestore subscribe error:', err.message);
+      }
     }
     return () => {};
   },
