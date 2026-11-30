@@ -16,6 +16,7 @@ export default function DatePickerField({ selectedDate, onSelectDate }) {
   const currentYear = new Date().getFullYear();
   const YEARS = Array.from({ length: 55 }, (_, i) => currentYear + i);
 
+  const [isOpen, setIsOpen] = useState(true);
   // 'calendar' | 'month' | 'year' | 'time'
   const [pickerMode, setPickerMode] = useState('calendar');
 
@@ -117,14 +118,18 @@ export default function DatePickerField({ selectedDate, onSelectDate }) {
 
   return (
     <View style={styles.container}>
-      {/* Seçili Standart Tarih + Saat Önizlemesi */}
+      {/* Üst Kompakt Tarih + Saat Kutucukları */}
       <View style={styles.summaryRow}>
         <TouchableOpacity
           style={[
             styles.summaryPill,
-            pickerMode !== 'time' && styles.summaryPillActive,
+            styles.summaryPillDate,
+            isOpen && pickerMode !== 'time' && styles.summaryPillActive,
           ]}
-          onPress={() => setPickerMode('calendar')}
+          onPress={() => {
+            setPickerMode('calendar');
+            setIsOpen(true);
+          }}
         >
           <Ionicons name="calendar-outline" size={14} color={colors.burgundy} />
           <Text style={styles.summaryText}>{formattedDate}</Text>
@@ -133,11 +138,12 @@ export default function DatePickerField({ selectedDate, onSelectDate }) {
         <TouchableOpacity
           style={[
             styles.summaryPill,
-            pickerMode === 'time' && styles.summaryPillActive,
+            isOpen && pickerMode === 'time' && styles.summaryPillActive,
           ]}
-          onPress={() =>
-            setPickerMode(pickerMode === 'time' ? 'calendar' : 'time')
-          }
+          onPress={() => {
+            setPickerMode('time');
+            setIsOpen(true);
+          }}
         >
           <Ionicons name="time-outline" size={14} color={colors.burgundy} />
           <Text style={styles.summaryText}>{formattedTime}</Text>
@@ -145,230 +151,232 @@ export default function DatePickerField({ selectedDate, onSelectDate }) {
         </TouchableOpacity>
       </View>
 
-      {/* ================= 1. TAKVİM GÖRÜNÜMÜ ================= */}
-      {pickerMode === 'calendar' && (
-        <View>
-          <View style={styles.monthHeader}>
-            <TouchableOpacity style={styles.navBtn} onPress={handlePrevMonth}>
-              <Ionicons name="chevron-back" size={16} color={colors.burgundyDark} />
-            </TouchableOpacity>
-
-            {/* Tıklanabilir Ay ve Yıl Seçicileri */}
-            <View style={styles.monthYearButtons}>
-              <TouchableOpacity
-                style={styles.selectorChip}
-                onPress={() => setPickerMode('month')}
-              >
-                <Text style={styles.selectorChipText}>{MONTHS_TR[viewMonth]}</Text>
-                <Ionicons name="chevron-down" size={12} color={colors.burgundyDark} />
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.selectorChip}
-                onPress={() => setPickerMode('year')}
-              >
-                <Text style={styles.selectorChipText}>{viewYear}</Text>
-                <Ionicons name="chevron-down" size={12} color={colors.burgundyDark} />
-              </TouchableOpacity>
-            </View>
-
-            <TouchableOpacity style={styles.navBtn} onPress={handleNextMonth}>
-              <Ionicons name="chevron-forward" size={16} color={colors.burgundyDark} />
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.weekRow}>
-            {DAYS_SHORT_TR.map((d) => (
-              <Text key={d} style={styles.weekDayText}>
-                {d}
-              </Text>
-            ))}
-          </View>
-
-          <View style={styles.daysGrid}>
-            {cells.map((day, idx) => {
-              if (!day) return <View key={`empty-${idx}`} style={styles.dayCell} />;
-              const cellDate = new Date(viewYear, viewMonth, day);
-              const isPast = cellDate < today;
-              const isSelected =
-                curSelected.getFullYear() === viewYear &&
-                curSelected.getMonth() === viewMonth &&
-                curSelected.getDate() === day;
-
-              return (
-                <TouchableOpacity
-                  key={`day-${day}`}
-                  style={[
-                    styles.dayCell,
-                    isSelected && styles.dayCellSelected,
-                    isPast && styles.dayCellPast,
-                  ]}
-                  onPress={() => handleDayPress(day)}
-                  disabled={isPast}
-                  activeOpacity={0.7}
-                >
-                  <Text
-                    style={[
-                      styles.dayText,
-                      isSelected && styles.dayTextSelected,
-                      isPast && styles.dayTextPast,
-                    ]}
-                  >
-                    {day}
-                  </Text>
+      {/* AÇIKSA: TAKVİM / AY / YIL / SAAT EKRANI */}
+      {isOpen && (
+        <View style={styles.expandedBody}>
+          {/* ================= 1. TAKVİM GÖRÜNÜMÜ ================= */}
+          {pickerMode === 'calendar' && (
+            <View>
+              <View style={styles.monthHeader}>
+                <TouchableOpacity style={styles.navBtn} onPress={handlePrevMonth}>
+                  <Ionicons name="chevron-back" size={16} color={colors.burgundyDark} />
                 </TouchableOpacity>
-              );
-            })}
-          </View>
 
-          <TouchableOpacity
-            style={styles.openTimeBtn}
-            onPress={() => setPickerMode('time')}
-          >
-            <Ionicons name="time-outline" size={14} color={colors.burgundy} />
-            <Text style={styles.openTimeBtnText}>
-              Saati Değiştir ({formattedTime})
-            </Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
-      {/* ================= 2. AY SEÇİCİ (12 AY TEK EKRANDA) ================= */}
-      {pickerMode === 'month' && (
-        <View>
-          <View style={styles.subHeader}>
-            <Text style={styles.subHeaderTitle}>Ay Seç ({viewYear})</Text>
-            <TouchableOpacity onPress={() => setPickerMode('calendar')}>
-              <Text style={styles.closeSubText}>İptal</Text>
-            </TouchableOpacity>
-          </View>
-          <View style={styles.monthGrid}>
-            {MONTHS_TR.map((m, idx) => {
-              const active = idx === viewMonth;
-              return (
-                <TouchableOpacity
-                  key={m}
-                  style={[styles.monthGridItem, active && styles.gridItemActive]}
-                  onPress={() => handleSelectMonth(idx)}
-                >
-                  <Text
-                    style={[
-                      styles.gridItemText,
-                      active && styles.gridItemTextActive,
-                    ]}
-                  >
-                    {m}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </View>
-      )}
-
-      {/* ================= 3. YIL SEÇİCİ (2026 - 2080 TEK DOKUNUŞLA) ================= */}
-      {pickerMode === 'year' && (
-        <View>
-          <View style={styles.subHeader}>
-            <Text style={styles.subHeaderTitle}>Yıl Seç</Text>
-            <TouchableOpacity onPress={() => setPickerMode('calendar')}>
-              <Text style={styles.closeSubText}>İptal</Text>
-            </TouchableOpacity>
-          </View>
-          <ScrollView style={styles.yearScroll} nestedScrollEnabled>
-            <View style={styles.yearGrid}>
-              {YEARS.map((yr) => {
-                const active = yr === viewYear;
-                return (
+                <View style={styles.monthYearButtons}>
                   <TouchableOpacity
-                    key={yr}
-                    style={[styles.yearGridItem, active && styles.gridItemActive]}
-                    onPress={() => handleSelectYear(yr)}
+                    style={styles.selectorChip}
+                    onPress={() => setPickerMode('month')}
                   >
-                    <Text
-                      style={[
-                        styles.gridItemText,
-                        active && styles.gridItemTextActive,
-                      ]}
-                    >
-                      {yr}
-                    </Text>
+                    <Text style={styles.selectorChipText}>{MONTHS_TR[viewMonth]}</Text>
+                    <Ionicons name="chevron-down" size={12} color={colors.burgundyDark} />
                   </TouchableOpacity>
-                );
-              })}
-            </View>
-          </ScrollView>
-        </View>
-      )}
 
-      {/* ================= 4. SAAT VE DAKİKA SEÇİCİ (00:00 - 23:59) ================= */}
-      {pickerMode === 'time' && (
-        <View>
-          <View style={styles.subHeader}>
-            <Text style={styles.subHeaderTitle}>Saat & Dakika Seç ({formattedTime})</Text>
-            <TouchableOpacity
-              style={styles.doneTimeBtn}
-              onPress={() => setPickerMode('calendar')}
-            >
-              <Text style={styles.doneTimeText}>Tamam</Text>
-            </TouchableOpacity>
-          </View>
+                  <TouchableOpacity
+                    style={styles.selectorChip}
+                    onPress={() => setPickerMode('year')}
+                  >
+                    <Text style={styles.selectorChipText}>{viewYear}</Text>
+                    <Ionicons name="chevron-down" size={12} color={colors.burgundyDark} />
+                  </TouchableOpacity>
+                </View>
 
-          <View style={styles.timeColumns}>
-            {/* SAAT KOLONU (00 - 23) */}
-            <View style={styles.timeCol}>
-              <Text style={styles.timeColHeader}>Saat</Text>
-              <ScrollView style={styles.timeScroll} nestedScrollEnabled>
-                {HOURS.map((hr) => {
-                  const active = hr === selectedHour;
+                <TouchableOpacity style={styles.navBtn} onPress={handleNextMonth}>
+                  <Ionicons name="chevron-forward" size={16} color={colors.burgundyDark} />
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.weekRow}>
+                {DAYS_SHORT_TR.map((d) => (
+                  <Text key={d} style={styles.weekDayText}>
+                    {d}
+                  </Text>
+                ))}
+              </View>
+
+              <View style={styles.daysGrid}>
+                {cells.map((day, idx) => {
+                  if (!day) return <View key={`empty-${idx}`} style={styles.dayCell} />;
+                  const cellDate = new Date(viewYear, viewMonth, day);
+                  const isPast = cellDate < today;
+                  const isSelected =
+                    curSelected.getFullYear() === viewYear &&
+                    curSelected.getMonth() === viewMonth &&
+                    curSelected.getDate() === day;
+
                   return (
                     <TouchableOpacity
-                      key={`hr-${hr}`}
-                      style={[styles.timeOption, active && styles.timeOptionActive]}
-                      onPress={() => handleHourSelect(hr)}
+                      key={`day-${day}`}
+                      style={[
+                        styles.dayCell,
+                        isSelected && styles.dayCellSelected,
+                        isPast && styles.dayCellPast,
+                      ]}
+                      onPress={() => handleDayPress(day)}
+                      disabled={isPast}
+                      activeOpacity={0.7}
                     >
                       <Text
                         style={[
-                          styles.timeOptionText,
-                          active && styles.timeOptionTextActive,
+                          styles.dayText,
+                          isSelected && styles.dayTextSelected,
+                          isPast && styles.dayTextPast,
                         ]}
                       >
-                        {String(hr).padStart(2, '0')}
+                        {day}
                       </Text>
                     </TouchableOpacity>
                   );
                 })}
-              </ScrollView>
+              </View>
+
+              {/* ONAY TUŞU: Tarihi onaylar ve takvimi kapatır */}
+              <TouchableOpacity
+                style={styles.confirmBtn}
+                onPress={() => setIsOpen(false)}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="checkmark-circle-outline" size={16} color="#FFFFFF" />
+                <Text style={styles.confirmBtnText}>Onayla</Text>
+              </TouchableOpacity>
             </View>
+          )}
 
-            <Text style={styles.timeColon}>:</Text>
-
-            {/* DAKİKA KOLONU (00 - 59) */}
-            <View style={styles.timeCol}>
-              <Text style={styles.timeColHeader}>Dakika</Text>
-              <ScrollView style={styles.timeScroll} nestedScrollEnabled>
-                {MINUTES.map((min) => {
-                  const active = min === selectedMinute;
+          {/* ================= 2. AY SEÇİCİ ================= */}
+          {pickerMode === 'month' && (
+            <View>
+              <View style={styles.subHeader}>
+                <Text style={styles.subHeaderTitle}>Ay Seç ({viewYear})</Text>
+                <TouchableOpacity onPress={() => setPickerMode('calendar')}>
+                  <Text style={styles.closeSubText}>İptal</Text>
+                </TouchableOpacity>
+              </View>
+              <View style={styles.monthGrid}>
+                {MONTHS_TR.map((m, idx) => {
+                  const active = idx === viewMonth;
                   return (
                     <TouchableOpacity
-                      key={`min-${min}`}
-                      style={[styles.timeOption, active && styles.timeOptionActive]}
-                      onPress={() => handleMinuteSelect(min)}
+                      key={m}
+                      style={[styles.monthGridItem, active && styles.gridItemActive]}
+                      onPress={() => handleSelectMonth(idx)}
                     >
                       <Text
                         style={[
-                          styles.timeOptionText,
-                          active && styles.timeOptionTextActive,
+                          styles.gridItemText,
+                          active && styles.gridItemTextActive,
                         ]}
                       >
-                        {String(min).padStart(2, '0')}
+                        {m}
                       </Text>
                     </TouchableOpacity>
                   );
                 })}
+              </View>
+            </View>
+          )}
+
+          {/* ================= 3. YIL SEÇİCİ ================= */}
+          {pickerMode === 'year' && (
+            <View>
+              <View style={styles.subHeader}>
+                <Text style={styles.subHeaderTitle}>Yıl Seç</Text>
+                <TouchableOpacity onPress={() => setPickerMode('calendar')}>
+                  <Text style={styles.closeSubText}>İptal</Text>
+                </TouchableOpacity>
+              </View>
+              <ScrollView style={styles.yearScroll} nestedScrollEnabled>
+                <View style={styles.yearGrid}>
+                  {YEARS.map((yr) => {
+                    const active = yr === viewYear;
+                    return (
+                      <TouchableOpacity
+                        key={yr}
+                        style={[styles.yearGridItem, active && styles.gridItemActive]}
+                        onPress={() => handleSelectYear(yr)}
+                      >
+                        <Text
+                          style={[
+                            styles.gridItemText,
+                            active && styles.gridItemTextActive,
+                          ]}
+                        >
+                          {yr}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
               </ScrollView>
             </View>
-          </View>
+          )}
+
+          {/* ================= 4. SAAT VE DAKİKA SEÇİCİ ================= */}
+          {pickerMode === 'time' && (
+            <View>
+              <View style={styles.subHeader}>
+                <Text style={styles.subHeaderTitle}>Saat Seç ({formattedTime})</Text>
+                <TouchableOpacity
+                  style={styles.doneTimeBtn}
+                  onPress={() => setIsOpen(false)}
+                >
+                  <Text style={styles.doneTimeText}>Onayla</Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.timeColumns}>
+                <View style={styles.timeCol}>
+                  <Text style={styles.timeColHeader}>Saat</Text>
+                  <ScrollView style={styles.timeScroll} nestedScrollEnabled>
+                    {HOURS.map((hr) => {
+                      const active = hr === selectedHour;
+                      return (
+                        <TouchableOpacity
+                          key={`hr-${hr}`}
+                          style={[styles.timeOption, active && styles.timeOptionActive]}
+                          onPress={() => handleHourSelect(hr)}
+                        >
+                          <Text
+                            style={[
+                              styles.timeOptionText,
+                              active && styles.timeOptionTextActive,
+                            ]}
+                          >
+                            {String(hr).padStart(2, '0')}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+
+                <Text style={styles.timeColon}>:</Text>
+
+                <View style={styles.timeCol}>
+                  <Text style={styles.timeColHeader}>Dakika</Text>
+                  <ScrollView style={styles.timeScroll} nestedScrollEnabled>
+                    {MINUTES.map((min) => {
+                      const active = min === selectedMinute;
+                      return (
+                        <TouchableOpacity
+                          key={`min-${min}`}
+                          style={[styles.timeOption, active && styles.timeOptionActive]}
+                          onPress={() => handleMinuteSelect(min)}
+                        >
+                          <Text
+                            style={[
+                              styles.timeOptionText,
+                              active && styles.timeOptionTextActive,
+                            ]}
+                          >
+                            {String(min).padStart(2, '0')}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+              </View>
+            </View>
+          )}
         </View>
       )}
     </View>
@@ -381,13 +389,12 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.cardBorder,
-    padding: 12,
+    padding: 10,
     marginTop: 8,
   },
   summaryRow: {
     flexDirection: 'row',
     gap: 8,
-    marginBottom: 10,
   },
   summaryPill: {
     flexDirection: 'row',
@@ -400,6 +407,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.cardBorder,
   },
+  summaryPillDate: {
+    flex: 1,
+  },
   summaryPillActive: {
     backgroundColor: '#F6E6E7',
     borderColor: colors.burgundy,
@@ -408,6 +418,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '800',
     color: colors.burgundyDark,
+  },
+  expandedBody: {
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#EFE7DA',
   },
   monthHeader: {
     flexDirection: 'row',
@@ -480,22 +496,20 @@ const styles = StyleSheet.create({
   dayTextPast: {
     color: colors.textMuted,
   },
-  openTimeBtn: {
+  confirmBtn: {
     marginTop: 10,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: colors.parchment,
-    paddingVertical: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
+    backgroundColor: colors.burgundy,
+    paddingVertical: 9,
+    borderRadius: 10,
   },
-  openTimeBtnText: {
+  confirmBtnText: {
     fontSize: 12,
-    fontWeight: '700',
-    color: colors.burgundyDark,
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
   subHeader: {
     flexDirection: 'row',
