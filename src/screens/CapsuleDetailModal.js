@@ -303,6 +303,10 @@ export default function CapsuleDetailModal({
                         duration={mem.duration}
                         author={mem.author}
                         audioUri={mem.audioUri}
+                        embedUrl={mem.embedUrl}
+                        externalUrl={mem.externalUrl}
+                        platform={mem.platform}
+                        coverUrl={mem.coverUrl}
                       />
                     );
                   }

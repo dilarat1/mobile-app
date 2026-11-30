@@ -1,9 +1,27 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
+import {
+  View,
+  Text,
+  Image,
+  TouchableOpacity,
+  StyleSheet,
+  Platform,
+  Linking,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { formatAudioSeconds } from '../utils/mediaUtils';
 
-export default function CassettePlayer({ title, duration = '00:15', author, audioUri }) {
+export default function CassettePlayer({
+  title,
+  duration = '00:15',
+  author,
+  audioUri,
+  embedUrl,
+  externalUrl,
+  platform,
+  coverUrl,
+}) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const audioRef = useRef(null);
@@ -51,8 +69,22 @@ export default function CassettePlayer({ title, duration = '00:15', author, audi
       return;
     }
 
+    if (externalUrl) {
+      Linking.openURL(externalUrl);
+      return;
+    }
+
     setIsPlaying(!isPlaying);
   };
+
+  const platformBadge =
+    platform === 'spotify'
+      ? 'SPOTIFY • RETRO KASET'
+      : platform === 'ytmusic'
+      ? 'YOUTUBE MUSIC • RETRO KASET'
+      : platform === 'youtube'
+      ? 'YOUTUBE • RETRO KASET'
+      : 'SIDE A • RETRO KASET';
 
   return (
     <View style={styles.container}>
@@ -60,48 +92,101 @@ export default function CassettePlayer({ title, duration = '00:15', author, audi
       <View style={styles.cassetteBody}>
         {/* Üst Başlık & Yazar Etiketi */}
         <View style={styles.labelSticker}>
-          <Text style={styles.cassetteSide}>SIDE A • RETRO KASET</Text>
-          <Text style={styles.titleText} numberOfLines={1}>
-            {title || 'Sesli Anı Kaydı'}
-          </Text>
-          <Text style={styles.authorText}>Kaydeden: {author}</Text>
-        </View>
-
-        {/* Kaset Makaraları & Şeffaf Pencere */}
-        <View style={styles.tapeWindow}>
-          {/* Sol Makara */}
-          <View style={[styles.spool, isPlaying && styles.spoolRotating]}>
-            <View style={styles.spoolCenter} />
-            <View style={styles.spoolTeeth1} />
-            <View style={styles.spoolTeeth2} />
-          </View>
-
-          {/* Kaset Manyetik Bandı Çizgisi */}
-          <View style={styles.tapeBridge}>
-            <Text style={styles.playStateText}>
-              {isPlaying ? '▶ ÇALIYOR...' : '⏸ HAZIR'}
-            </Text>
-            <Text style={styles.durationText}>
-              {isPlaying && audioUri
-                ? `${formatAudioSeconds(elapsedSec)} / ${duration}`
-                : duration}
-            </Text>
-          </View>
-
-          {/* Sağ Makara */}
-          <View style={[styles.spool, isPlaying && styles.spoolRotating]}>
-            <View style={styles.spoolCenter} />
-            <View style={styles.spoolTeeth1} />
-            <View style={styles.spoolTeeth2} />
+          <View style={styles.labelRow}>
+            {coverUrl ? (
+              <Image source={{ uri: coverUrl }} style={styles.albumThumb} />
+            ) : null}
+            <View style={{ flex: 1 }}>
+              <Text style={styles.cassetteSide}>{platformBadge}</Text>
+              <Text style={styles.titleText} numberOfLines={1}>
+                {title || 'Sesli Anı Kaydı'}
+              </Text>
+              <Text style={styles.authorText}>Kaydeden: {author}</Text>
+            </View>
           </View>
         </View>
 
-        {/* Alt Çalma Kontrolü */}
-        <TouchableOpacity style={styles.playButton} onPress={togglePlay} activeOpacity={0.8}>
-          <Text style={styles.playButtonText}>
-            {isPlaying ? '⏸ Sesi Duraklat' : '▶ Ses Kaydını Dinle'}
-          </Text>
-        </TouchableOpacity>
+        {/* Eğer Spotify veya YouTube Music Embed Linki Varsa Web'de Doğrudan Oynatıcıyı Göster */}
+        {Platform.OS === 'web' && embedUrl ? (
+          <View style={styles.embedContainer}>
+            {React.createElement('iframe', {
+              src: embedUrl,
+              width: '100%',
+              height: platform === 'spotify' ? '80' : '135',
+              frameBorder: '0',
+              allow:
+                'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture',
+              style: {
+                borderRadius: 8,
+                border: 'none',
+              },
+            })}
+          </View>
+        ) : (
+          /* Standart Kaset Makaraları & Şeffaf Pencere */
+          <View style={styles.tapeWindow}>
+            {/* Sol Makara */}
+            <View style={[styles.spool, isPlaying && styles.spoolRotating]}>
+              <View style={styles.spoolCenter} />
+              <View style={styles.spoolTeeth1} />
+              <View style={styles.spoolTeeth2} />
+            </View>
+
+            {/* Kaset Manyetik Bandı Çizgisi */}
+            <View style={styles.tapeBridge}>
+              <Text style={styles.playStateText}>
+                {isPlaying ? '▶ ÇALIYOR...' : '⏸ HAZIR'}
+              </Text>
+              <Text style={styles.durationText}>
+                {isPlaying && audioUri
+                  ? `${formatAudioSeconds(elapsedSec)} / ${duration}`
+                  : duration}
+              </Text>
+            </View>
+
+            {/* Sağ Makara */}
+            <View style={[styles.spool, isPlaying && styles.spoolRotating]}>
+              <View style={styles.spoolCenter} />
+              <View style={styles.spoolTeeth1} />
+              <View style={styles.spoolTeeth2} />
+            </View>
+          </View>
+        )}
+
+        {/* Alt Çalma Kontrolü veya Harici Platform Bağlantısı */}
+        {(!embedUrl || Platform.OS !== 'web') && (
+          <TouchableOpacity
+            style={styles.playButton}
+            onPress={togglePlay}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.playButtonText}>
+              {isPlaying
+                ? '⏸ Sesi Duraklat'
+                : externalUrl && !audioUri
+                ? `▶ ${
+                    platform === 'spotify'
+                      ? "Spotify'da Dinle"
+                      : "YouTube Music'te Dinle"
+                  }`
+                : '▶ Ses Kaydını Dinle'}
+            </Text>
+          </TouchableOpacity>
+        )}
+
+        {externalUrl ? (
+          <TouchableOpacity
+            style={styles.externalLinkBtn}
+            onPress={() => Linking.openURL(externalUrl)}
+          >
+            <Ionicons name="open-outline" size={12} color="#E6D5A8" />
+            <Text style={styles.externalLinkText}>
+              {platform === 'spotify'
+                ? "Spotify'da Tam Şarkıyı Aç"
+                : "YouTube Music'te Aç"}
+            </Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
     </View>
   );
@@ -118,7 +203,7 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   cassetteBody: {
-    width: 250,
+    width: 265,
     backgroundColor: '#353535',
     borderRadius: 12,
     borderWidth: 2,
@@ -133,6 +218,17 @@ const styles = StyleSheet.create({
     borderBottomWidth: 3,
     borderBottomColor: colors.burgundy,
     marginBottom: 8,
+  },
+  labelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  albumThumb: {
+    width: 36,
+    height: 36,
+    borderRadius: 4,
+    backgroundColor: '#EAD9C0',
   },
   cassetteSide: {
     fontSize: 8,
@@ -151,6 +247,12 @@ const styles = StyleSheet.create({
     color: '#776565',
     fontStyle: 'italic',
     marginTop: 1,
+  },
+  embedContainer: {
+    width: '100%',
+    borderRadius: 8,
+    overflow: 'hidden',
+    backgroundColor: '#1E1E1E',
   },
   tapeWindow: {
     backgroundColor: '#1E1E1E',
@@ -220,5 +322,17 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 11,
     fontWeight: '700',
+  },
+  externalLinkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    marginTop: 6,
+  },
+  externalLinkText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#E6D5A8',
   },
 });

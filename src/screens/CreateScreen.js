@@ -25,6 +25,8 @@ import {
   fileToDataUrl,
   formatAudioSeconds,
   pickAudioFileWeb,
+  parseMusicLink,
+  searchSongsCatalog,
 } from '../utils/mediaUtils';
 
 export default function CreateScreen({ currentUser, onCapsuleCreated }) {
@@ -83,6 +85,11 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
   const [cassetteTitle, setCassetteTitle] = useState('');
   const [pickedAudioUri, setPickedAudioUri] = useState(null);
   const [pickedAudioDuration, setPickedAudioDuration] = useState('00:15');
+  const [pickedSongCover, setPickedSongCover] = useState(null);
+  const [musicEmbed, setMusicEmbed] = useState(null);
+  const [songSearchQuery, setSongSearchQuery] = useState('');
+  const [songResults, setSongResults] = useState([]);
+  const [isSearchingSongs, setIsSearchingSongs] = useState(false);
   const [isRecordingAudio, setIsRecordingAudio] = useState(false);
   const [recordingSec, setRecordingSec] = useState(0);
   const mediaRecorderRef = useRef(null);
@@ -239,10 +246,57 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
     if (picked && picked.uri) {
       setPickedAudioUri(picked.uri);
       setPickedAudioDuration(picked.duration || '00:30');
+      setPickedSongCover(null);
+      setMusicEmbed(null);
       if (!cassetteTitle.trim() && picked.fileName) {
         setCassetteTitle(picked.fileName);
       }
     }
+  };
+
+  // Spotify / YouTube Music linki yapıştırma veya şarkı adı arama
+  const handleSearchOrPasteMusic = async () => {
+    setFormError('');
+    const q = songSearchQuery.trim();
+    if (!q) return;
+
+    // 1. Önce Spotify veya YouTube / YouTube Music linki mi kontrol et
+    const parsedLink = parseMusicLink(q);
+    if (parsedLink) {
+      setMusicEmbed(parsedLink);
+      setPickedAudioUri(null);
+      setPickedSongCover(null);
+      setSongResults([]);
+      if (!cassetteTitle.trim()) {
+        setCassetteTitle(`${parsedLink.label} Şarkısı`);
+      }
+      setSongSearchQuery('');
+      return;
+    }
+
+    // 2. Link değilse şarkı / sanatçı adına göre katalogda ara
+    setIsSearchingSongs(true);
+    try {
+      const results = await searchSongsCatalog(q);
+      setSongResults(results);
+      if (results.length === 0) {
+        setFormError(
+          'Şarkı bulunamadı. Başka bir şarkı adı yaz veya Spotify / YouTube Music linki yapıştır.'
+        );
+      }
+    } finally {
+      setIsSearchingSongs(false);
+    }
+  };
+
+  const handleSelectCatalogSong = (song) => {
+    setPickedAudioUri(song.audioUri);
+    setPickedAudioDuration(song.duration || '00:30');
+    setPickedSongCover(song.coverUrl || null);
+    setMusicEmbed(null);
+    setCassetteTitle(song.title);
+    setSongResults([]);
+    setSongSearchQuery('');
   };
 
   // Gerçek hesabı olan arkadaş arama ve etiketleme
@@ -329,6 +383,10 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
     setCassetteTitle('');
     setPickedAudioUri(null);
     setPickedAudioDuration('00:15');
+    setPickedSongCover(null);
+    setMusicEmbed(null);
+    setSongSearchQuery('');
+    setSongResults([]);
     setIsRecordingAudio(false);
     setRecordingSec(0);
     setPostItContent('');
@@ -426,15 +484,21 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
         tapeColor: tapeColor,
       });
     }
-    // 3. Ses Kasedi (Ses kaydedildiyse, dosya seçildiyse veya başlık yazıldıysa ekle)
-    if (pickedAudioUri || cassetteTitle.trim()) {
+    // 3. Ses Kasedi (Ses kaydedildiyse, şarkı/link seçildiyse veya başlık yazıldıysa ekle)
+    if (pickedAudioUri || musicEmbed || cassetteTitle.trim()) {
       initialMemories.push({
         id: `mem_${Date.now()}_aud`,
         type: 'cassette',
-        title: cassetteTitle.trim() || 'Sesli Anı Kaydı',
-        duration: pickedAudioDuration || '00:15',
+        title:
+          cassetteTitle.trim() ||
+          (musicEmbed ? `${musicEmbed.label} Şarkısı` : 'Sesli Anı Kaydı'),
+        duration: pickedAudioDuration || '00:30',
         author: userName,
         audioUri: pickedAudioUri || null,
+        embedUrl: musicEmbed?.embedUrl || null,
+        externalUrl: musicEmbed?.externalUrl || null,
+        platform: musicEmbed?.platform || null,
+        coverUrl: pickedSongCover || null,
       });
     }
     // 4. Post-it Notu (Doldurulduysa ekle)
@@ -1022,7 +1086,7 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
                 id: 'cassette',
                 label: 'Ses',
                 icon: 'mic-outline',
-                added: !!(pickedAudioUri || cassetteTitle.trim()),
+                added: !!(pickedAudioUri || musicEmbed || cassetteTitle.trim()),
               },
               {
                 id: 'postit',
@@ -1068,6 +1132,7 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
             pickedVideoUri ||
             videoCaption.trim() ||
             pickedAudioUri ||
+            musicEmbed ||
             cassetteTitle.trim() ||
             postItContent.trim()) && (
             <View style={styles.addedSummaryBox}>
@@ -1089,11 +1154,19 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
                     <Text style={styles.addedChipText}>Kısa Video</Text>
                   </View>
                 )}
-                {(pickedAudioUri || cassetteTitle.trim()) && (
+                {(pickedAudioUri || musicEmbed || cassetteTitle.trim()) && (
                   <View style={styles.addedChip}>
-                    <Ionicons name="mic" size={12} color={colors.burgundy} />
+                    <Ionicons
+                      name={musicEmbed || pickedSongCover ? 'musical-notes' : 'mic'}
+                      size={12}
+                      color={colors.burgundy}
+                    />
                     <Text style={styles.addedChipText}>
-                      Ses Kaydı ({pickedAudioDuration})
+                      {musicEmbed
+                        ? musicEmbed.label
+                        : pickedSongCover
+                        ? 'Şarkı Kasedi'
+                        : `Ses Kaydı (${pickedAudioDuration})`}
                     </Text>
                   </View>
                 )}
@@ -1202,6 +1275,108 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
 
           {memoryType === 'cassette' && (
             <View style={styles.memoryFormBox}>
+              {/* 1. SPOTIFY / YOUTUBE MUSIC LINKI VEYA ŞARKI ARAMA */}
+              <Text style={styles.inputLabel}>
+                Spotify / YouTube Music Linki veya Şarkı Ara
+              </Text>
+              <View style={{ flexDirection: 'row', gap: 6, marginBottom: 8 }}>
+                <TextInput
+                  style={[styles.textInput, { flex: 1, marginBottom: 0 }]}
+                  placeholder="Şarkı adı yaz veya Spotify / YouTube linki yapıştır..."
+                  placeholderTextColor="#998"
+                  value={songSearchQuery}
+                  onChangeText={setSongSearchQuery}
+                  onSubmitEditing={handleSearchOrPasteMusic}
+                  autoCapitalize="none"
+                />
+                <TouchableOpacity
+                  style={{
+                    backgroundColor: colors.burgundy,
+                    borderRadius: 10,
+                    paddingHorizontal: 14,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                  onPress={handleSearchOrPasteMusic}
+                  disabled={isSearchingSongs}
+                >
+                  {isSearchingSongs ? (
+                    <ActivityIndicator size="small" color="#FFF" />
+                  ) : (
+                    <Text style={{ color: '#FFF', fontSize: 12, fontWeight: '800' }}>
+                      Bul / Ekle
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+
+              {/* Şarkı Arama Sonuçları Listesi */}
+              {songResults.length > 0 && (
+                <View
+                  style={{
+                    backgroundColor: '#FFFDF9',
+                    borderRadius: 10,
+                    borderWidth: 1,
+                    borderColor: colors.cardBorder,
+                    marginBottom: 10,
+                    overflow: 'hidden',
+                  }}
+                >
+                  {songResults.map((song) => (
+                    <TouchableOpacity
+                      key={song.id}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        padding: 8,
+                        borderBottomWidth: 1,
+                        borderBottomColor: '#F0E8DC',
+                        gap: 8,
+                      }}
+                      onPress={() => handleSelectCatalogSong(song)}
+                    >
+                      {song.coverUrl ? (
+                        <Image
+                          source={{ uri: song.coverUrl }}
+                          style={{ width: 36, height: 36, borderRadius: 4 }}
+                        />
+                      ) : null}
+                      <View style={{ flex: 1 }}>
+                        <Text
+                          style={{
+                            fontSize: 12,
+                            fontWeight: '700',
+                            color: colors.textPrimary,
+                          }}
+                          numberOfLines={1}
+                        >
+                          {song.trackName}
+                        </Text>
+                        <Text
+                          style={{ fontSize: 10.5, color: colors.textSecondary }}
+                          numberOfLines={1}
+                        >
+                          {song.artistName}
+                        </Text>
+                      </View>
+                      <View
+                        style={{
+                          backgroundColor: colors.burgundy,
+                          paddingHorizontal: 8,
+                          paddingVertical: 4,
+                          borderRadius: 6,
+                        }}
+                      >
+                        <Text style={{ color: '#FFF', fontSize: 10, fontWeight: '700' }}>
+                          Seç
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
+
+              {/* 2. MİKROFONLA SES KAYDET VEYA CİHAZDAN DOSYA SEÇ */}
               <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
                 <TouchableOpacity
                   style={[
@@ -1227,7 +1402,7 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
                   >
                     {isRecordingAudio
                       ? `Kaydı Bitir (${formatAudioSeconds(recordingSec)})`
-                      : 'Mikrofonla Ses Kaydet'}
+                      : 'Mikrofonla Kaydet'}
                   </Text>
                 </TouchableOpacity>
 
@@ -1237,7 +1412,7 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
                   disabled={isRecordingAudio}
                 >
                   <Ionicons
-                    name="musical-notes-outline"
+                    name="folder-open-outline"
                     size={16}
                     color={colors.burgundy}
                   />
@@ -1247,13 +1422,20 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
                 </TouchableOpacity>
               </View>
 
-              {pickedAudioUri && (
+              {(pickedAudioUri || musicEmbed) && (
                 <View style={{ alignItems: 'center', marginBottom: 10 }}>
                   <CassettePlayer
-                    title={cassetteTitle.trim() || 'Sesli Anı Kaydı'}
+                    title={
+                      cassetteTitle.trim() ||
+                      (musicEmbed ? `${musicEmbed.label} Şarkısı` : 'Sesli Anı Kaydı')
+                    }
                     duration={pickedAudioDuration}
                     author={userName}
                     audioUri={pickedAudioUri}
+                    embedUrl={musicEmbed?.embedUrl}
+                    externalUrl={musicEmbed?.externalUrl}
+                    platform={musicEmbed?.platform}
+                    coverUrl={pickedSongCover}
                   />
                   <TouchableOpacity
                     style={{
@@ -1265,6 +1447,8 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
                     onPress={() => {
                       setPickedAudioUri(null);
                       setPickedAudioDuration('00:15');
+                      setPickedSongCover(null);
+                      setMusicEmbed(null);
                     }}
                   >
                     <Ionicons name="trash-outline" size={14} color={colors.burgundy} />
@@ -1275,7 +1459,7 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
                         color: colors.burgundy,
                       }}
                     >
-                      Ses Kaydını Kaldır
+                      Seçilen Sesi / Şarkıyı Kaldır
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -1284,7 +1468,7 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
               <Text style={styles.inputLabel}>Kaset Başlığı / Etiketi</Text>
               <TextInput
                 style={styles.textInput}
-                placeholder="Ses kaydına bir isim ver (örn: Geleceğe Sesli Mesajım)..."
+                placeholder="Ses veya şarkı kaydına bir isim ver..."
                 placeholderTextColor="#998"
                 value={cassetteTitle}
                 onChangeText={setCassetteTitle}

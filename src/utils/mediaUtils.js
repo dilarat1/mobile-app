@@ -77,6 +77,74 @@ export function pickAudioFileWeb() {
   });
 }
 
+// Spotify veya YouTube / YouTube Music linkini ayrıştırıp resmi Embed URL'sine çevirir
+export function parseMusicLink(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim();
+
+  // 1. Spotify Linki (open.spotify.com/track/... veya intl-tr/track/...)
+  const spotifyMatch = trimmed.match(
+    /open\.spotify\.com\/(?:intl-[a-zA-Z-]+\/)?(track|album|playlist)\/([a-zA-Z0-9]+)/i
+  );
+  if (spotifyMatch) {
+    const kind = spotifyMatch[1].toLowerCase();
+    const id = spotifyMatch[2];
+    return {
+      platform: 'spotify',
+      label: 'Spotify',
+      embedUrl: `https://open.spotify.com/embed/${kind}/${id}?utm_source=generator`,
+      externalUrl: trimmed,
+    };
+  }
+
+  // 2. YouTube veya YouTube Music Linki (music.youtube.com/watch?v=..., youtube.com/watch?v=..., youtu.be/...)
+  const ytMatch =
+    trimmed.match(/(?:music\.)?youtube\.com\/watch\?.*v=([a-zA-Z0-9_-]{6,})/i) ||
+    trimmed.match(/youtu\.be\/([a-zA-Z0-9_-]{6,})/i) ||
+    trimmed.match(/youtube\.com\/(?:embed|shorts)\/([a-zA-Z0-9_-]{6,})/i);
+
+  if (ytMatch) {
+    const videoId = ytMatch[1];
+    const isYtMusic = /music\.youtube\.com/i.test(trimmed);
+    return {
+      platform: isYtMusic ? 'ytmusic' : 'youtube',
+      label: isYtMusic ? 'YouTube Music' : 'YouTube',
+      videoId,
+      embedUrl: `https://www.youtube.com/embed/${videoId}?playsinline=1`,
+      externalUrl: trimmed,
+    };
+  }
+
+  return null;
+}
+
+// Şarkı veya sanatçı adına göre katalogdan gerçek 30 sn çalınabilir ses akışı + kapak arar
+export async function searchSongsCatalog(queryText) {
+  const q = (queryText || '').trim();
+  if (!q) return [];
+  try {
+    const url = `https://itunes.apple.com/search?term=${encodeURIComponent(
+      q
+    )}&entity=song&limit=5&country=TR`;
+    const res = await fetch(url);
+    const data = await res.json();
+    if (!data || !Array.isArray(data.results)) return [];
+    return data.results
+      .filter((item) => item.previewUrl)
+      .map((item) => ({
+        id: String(item.trackId),
+        title: `${item.trackName} - ${item.artistName}`,
+        trackName: item.trackName,
+        artistName: item.artistName,
+        coverUrl: item.artworkUrl100,
+        audioUri: item.previewUrl,
+        duration: '00:30',
+      }));
+  } catch (e) {
+    return [];
+  }
+}
+
 function compressDataUrl(sourceUrl) {
   return new Promise((resolve, reject) => {
     const img = new window.Image();
