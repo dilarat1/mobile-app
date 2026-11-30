@@ -16,6 +16,7 @@ export default function FeedScreen({
   capsules = [],
   onNavigateToCreate,
   onSelectCapsule,
+  onUnlockCapsule,
 }) {
   return (
     <View style={styles.container}>
@@ -34,6 +35,7 @@ export default function FeedScreen({
           <CapsuleCard
             capsule={item}
             onPressCard={() => onSelectCapsule && onSelectCapsule(item)}
+            onUnlockSuccess={onUnlockCapsule}
           />
         )}
         contentContainerStyle={styles.listContent}

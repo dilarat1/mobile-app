@@ -181,6 +181,7 @@ function MainApp() {
             capsules={capsulesList.filter((c) => c.visibility !== 'inbox')}
             onNavigateToCreate={() => setCurrentTab('create')}
             onSelectCapsule={(cap) => setSelectedCapsule(cap)}
+            onUnlockCapsule={handleUnlockCapsule}
           />
         )}
 

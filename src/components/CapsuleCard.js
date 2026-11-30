@@ -12,20 +12,23 @@ export default function CapsuleCard({ capsule, onUnlockSuccess, onPressCard }) {
   const [isUnlocked, setIsUnlocked] = useState(capsule.isUnlocked);
   const [showRiddleModal, setShowRiddleModal] = useState(false);
   const [riddleAnswer, setRiddleAnswer] = useState('');
+  const [statusMsg, setStatusMsg] = useState('');
   const [isLiked, setIsLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(capsule.collaboratorCount * 3 + 2);
   const [isExpanded, setIsExpanded] = useState(capsule.isUnlocked);
 
+  const unlocked = isUnlocked || capsule.isUnlocked;
+
   // Kilit açma butonu tıklama mantığı
   const handleUnlockPress = () => {
+    setStatusMsg('');
     const timeOk = isTimeReached(capsule.locks.time);
 
     // 1. Zaman kilidi henüz dolmadıysa
     if (capsule.locks.time?.enabled && !timeOk) {
-      Alert.alert(
-        'Açılış Zamanı Gelmedi',
-        `Bu kapsül ${formatRemainingTime(capsule.locks.time)} açılacaktır.`
-      );
+      const msg = `Açılış vakti henüz gelmedi: ${formatRemainingTime(capsule.locks.time)}`;
+      setStatusMsg(msg);
+      Alert.alert('Açılış Zamanı Gelmedi', msg);
       return;
     }
 
@@ -37,10 +40,9 @@ export default function CapsuleCard({ capsule, onUnlockSuccess, onPressCard }) {
 
     // 3. Mekan kilidi varsa ve yakında değilse
     if (capsule.locks.location?.enabled && !capsule.locks.location.isNearby) {
-      Alert.alert(
-        'Mekan Şartı',
-        `Bu kapsülü açmak için belirlenen konumda (${capsule.locks.location.name}) olmalısın.`
-      );
+      const msg = `Bu kapsülü açmak için belirlenen konumda (${capsule.locks.location.name}) olmalısın.`;
+      setStatusMsg(msg);
+      Alert.alert('Mekan Şartı', msg);
       return;
     }
 
@@ -53,16 +55,25 @@ export default function CapsuleCard({ capsule, onUnlockSuccess, onPressCard }) {
 
   // Bilmece cevabını kontrol etme (Türkçe büyük/küçük harf duyarsız)
   const handleCheckAnswer = () => {
+    setStatusMsg('');
     const correctAnswer = (capsule.locks.riddle?.answer || '')
       .toLocaleLowerCase('tr-TR')
       .trim();
     if (riddleAnswer.toLocaleLowerCase('tr-TR').trim() === correctAnswer) {
       setShowRiddleModal(false);
+      // Eğer mekan kilidi yoksa (veya yakındaysa) ve zaman da uygunsa aç
+      if (capsule.locks.location?.enabled && !capsule.locks.location.isNearby) {
+        setStatusMsg(`Şifre doğru! Şimdi konum şartını (${capsule.locks.location.name}) sağlaman gerekiyor.`);
+        return;
+      }
       setIsUnlocked(true);
       setIsExpanded(true);
-      Alert.alert('✨ Tebrikler!', 'Gizli cevabı doğru bildin, anılar açığa çıktı!');
+      if (onUnlockSuccess) onUnlockSuccess(capsule.id);
+      Alert.alert('Kapsül Açıldı!', 'Gizli cevabı doğru bildin, anılar açığa çıktı.');
     } else {
-      Alert.alert('❌ Yanlış Cevap', 'Cevap hatalı! İpucunu tekrar oku ve dene.');
+      const msg = 'Cevap hatalı! İpucunu tekrar oku ve dene.';
+      setStatusMsg(msg);
+      Alert.alert('Yanlış Cevap', msg);
     }
   };
 
@@ -106,11 +117,17 @@ export default function CapsuleCard({ capsule, onUnlockSuccess, onPressCard }) {
       <LockBadges
         locks={capsule.locks}
         lockType={capsule.lockType}
-        isUnlocked={isUnlocked}
+        isUnlocked={unlocked}
       />
 
+      {statusMsg ? (
+        <View style={styles.statusBanner}>
+          <Text style={styles.statusBannerText}>{statusMsg}</Text>
+        </View>
+      ) : null}
+
       {/* 4. KİLİTLİ DURUM GÖRSELİ VEYA AÇILMIŞ SCRAPBOOK İÇERİĞİ */}
-      {!isUnlocked ? (
+      {!unlocked ? (
         // KİLİTLİ GÖRÜNÜM
         <View style={styles.lockedCoverWrapper}>
           <Image source={{ uri: capsule.previewCover }} style={styles.lockedCoverImage} blurRadius={12} />
@@ -505,5 +522,18 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     color: colors.burgundy,
+  },
+  statusBanner: {
+    backgroundColor: '#FDECEC',
+    borderWidth: 1,
+    borderColor: '#E5A3A3',
+    borderRadius: 8,
+    padding: 8,
+    marginVertical: 6,
+  },
+  statusBannerText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#8B1E1E',
   },
 });

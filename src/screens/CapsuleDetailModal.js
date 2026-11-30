@@ -31,20 +31,23 @@ export default function CapsuleDetailModal({
   const [isUnlocked, setIsUnlocked] = useState(capsule?.isUnlocked || false);
   const [showRiddleInput, setShowRiddleInput] = useState(false);
   const [riddleAnswer, setRiddleAnswer] = useState('');
+  const [statusMsg, setStatusMsg] = useState('');
   const [showAddMemoryModal, setShowAddMemoryModal] = useState(false);
   const [newPostItText, setNewPostItText] = useState('');
 
   if (!capsule) return null;
 
+  const unlocked = isUnlocked || capsule.isUnlocked;
+
   // Kilit açma işlemi
   const handleTryUnlock = () => {
+    setStatusMsg('');
     const timeOk = isTimeReached(capsule.locks.time);
 
     if (capsule.locks.time?.enabled && !timeOk) {
-      Alert.alert(
-        'Açılış Zamanı Gelmedi',
-        `Bu kapsül ${formatRemainingTime(capsule.locks.time)} açılacaktır.`
-      );
+      const msg = `Açılış vakti henüz gelmedi: ${formatRemainingTime(capsule.locks.time)}`;
+      setStatusMsg(msg);
+      Alert.alert('Açılış Zamanı Gelmedi', msg);
       return;
     }
 
@@ -54,10 +57,9 @@ export default function CapsuleDetailModal({
     }
 
     if (capsule.locks.location?.enabled && !capsule.locks.location.isNearby) {
-      Alert.alert(
-        'Mekan Şartı',
-        `Bu kapsülü açmak için belirlenen konumda (${capsule.locks.location.name}) olmalısın.`
-      );
+      const msg = `Bu kapsülü açmak için belirlenen konumda (${capsule.locks.location.name}) olmalısın.`;
+      setStatusMsg(msg);
+      Alert.alert('Mekan Şartı', msg);
       return;
     }
 
@@ -152,7 +154,7 @@ export default function CapsuleDetailModal({
           </View>
 
           {/* EĞER KİLİTLİYSE: KİLİT AÇMA VE ŞART ALANI */}
-          {!isUnlocked ? (
+          {!unlocked ? (
             <View style={styles.lockedArea}>
               <Image
                 source={{ uri: capsule.previewCover }}
@@ -166,15 +168,29 @@ export default function CapsuleDetailModal({
                   İçinde saklanan {capsule.memoryCount || 3} nostaljik anıyı görmek için şartları sağla.
                 </Text>
 
+                {statusMsg ? (
+                  <Text
+                    style={{
+                      color: '#FFD2D2',
+                      fontSize: 12,
+                      fontWeight: '700',
+                      textAlign: 'center',
+                      marginBottom: 10,
+                    }}
+                  >
+                    {statusMsg}
+                  </Text>
+                ) : null}
+
                 <TouchableOpacity style={styles.unlockBtn} onPress={handleTryUnlock}>
                   <Text style={styles.unlockBtnText}>
-                    {capsule.locks.riddle?.enabled
-                      ? '🧩 Gizli Soruyu Cevapla & Aç'
-                      : capsule.locks.location?.isNearby
-                      ? '📍 Mekandasın, Hemen Aç!'
-                      : capsule.locks.time?.enabled
-                      ? '⏳ Zamanın Gelmesini Bekle'
-                      : '🗝️ Kilidi Açmayı Dene'}
+                    {capsule.locks.time?.enabled && !isTimeReached(capsule.locks.time)
+                      ? `Açılış Bekleniyor (${formatRemainingTime(capsule.locks.time)})`
+                      : capsule.locks.riddle?.enabled
+                      ? 'Gizli Soruyu Cevapla & Aç'
+                      : capsule.locks.location?.enabled && !capsule.locks.location?.isNearby
+                      ? 'Konum Şartı Gerekli'
+                      : 'Kapsülü Aç'}
                   </Text>
                 </TouchableOpacity>
               </View>
