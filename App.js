@@ -122,34 +122,14 @@ function MainApp() {
     }
   };
 
-  // Kapsüle anı eklendiğinde veya mevcut bir çerçeve görseli güncellendiğinde
-  const handleAddMemory = async (capsuleId, newMemoryOrArray, options = {}) => {
-    const target = capsulesList.find((c) => c.id === capsuleId);
-    const currentMemories = target?.memories || [];
-    let memories;
-
-    if (options.replaceMemoryId) {
-      memories = currentMemories.map((m) =>
-        m.id === options.replaceMemoryId ? { ...m, ...newMemoryOrArray } : m
-      );
-    } else if (Array.isArray(newMemoryOrArray)) {
-      memories = [...currentMemories, ...newMemoryOrArray];
-    } else {
-      memories = [...currentMemories, newMemoryOrArray];
-    }
-
-    const firstPolaroid = memories.find((m) => m.type === 'polaroid' && m.image);
-    const updates = {
-      memoryCount: memories.length,
-      memories,
-      ...(firstPolaroid ? { previewCover: firstPolaroid.image } : {}),
-    };
-
-    const updated = await storageService.updateCapsule(capsuleId, updates, capsulesList);
-    setCapsulesList(updated);
+  // Kapsül silindiğinde
+  const handleDeleteCapsule = async (capsuleId) => {
+    setCapsulesList((prev) => prev.filter((c) => c.id !== capsuleId));
     if (selectedCapsule && selectedCapsule.id === capsuleId) {
-      setSelectedCapsule({ ...selectedCapsule, ...updates });
+      setSelectedCapsule(null);
     }
+    const updated = await storageService.deleteCapsule(capsuleId, capsulesList);
+    setCapsulesList(updated);
   };
 
   const wrapForWeb = (node) => {
@@ -200,7 +180,7 @@ function MainApp() {
             onNavigateToCreate={() => setCurrentTab('create')}
             onSelectCapsule={(cap) => setSelectedCapsule(cap)}
             onUnlockCapsule={handleUnlockCapsule}
-            onAddMemory={handleAddMemory}
+            onDeleteCapsule={handleDeleteCapsule}
           />
         )}
 
@@ -268,7 +248,7 @@ function MainApp() {
           currentUser={currentUser}
           onClose={() => setSelectedCapsule(null)}
           onUnlock={handleUnlockCapsule}
-          onAddMemory={handleAddMemory}
+          onDelete={handleDeleteCapsule}
         />
       )}
 

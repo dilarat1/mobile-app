@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { View, Text, Image, StyleSheet } from 'react-native';
 import { colors } from '../theme/colors';
+
+const FALLBACK_VINTAGE_IMG =
+  'https://images.unsplash.com/photo-1516589178581-6cd7833ae3b2?w=600';
 
 export default function InstaxFrame({
   image,
@@ -9,12 +11,11 @@ export default function InstaxFrame({
   date,
   rotation = '-2deg',
   tapeColor = '#E2CA9E',
-  onPickReplacement,
 }) {
-  const [hasError, setHasError] = useState(!image);
+  const [imgSrc, setImgSrc] = useState(image || FALLBACK_VINTAGE_IMG);
 
   useEffect(() => {
-    setHasError(!image);
+    setImgSrc(image || FALLBACK_VINTAGE_IMG);
   }, [image]);
 
   return (
@@ -24,30 +25,16 @@ export default function InstaxFrame({
 
       {/* Polaroid / Instax Çerçevesi */}
       <View style={styles.frame}>
-        {!hasError && image ? (
-          <Image
-            source={{ uri: image }}
-            style={styles.photo}
-            resizeMode="cover"
-            onError={() => setHasError(true)}
-          />
-        ) : (
-          <TouchableOpacity
-            style={[styles.photo, styles.missingPhotoBox]}
-            onPress={onPickReplacement}
-            disabled={!onPickReplacement}
-          >
-            <Ionicons name="image-outline" size={28} color={colors.burgundy} />
-            <Text style={styles.missingPhotoTitle}>
-              {onPickReplacement ? 'Görseli Seçmek İçin Dokun' : 'Görsel Yüklenemedi'}
-            </Text>
-            {onPickReplacement && (
-              <Text style={styles.missingPhotoSub}>
-                Kalıcı olarak kapsüle kaydedilir
-              </Text>
-            )}
-          </TouchableOpacity>
-        )}
+        <Image
+          source={{ uri: imgSrc }}
+          style={styles.photo}
+          resizeMode="cover"
+          onError={() => {
+            if (imgSrc !== FALLBACK_VINTAGE_IMG) {
+              setImgSrc(FALLBACK_VINTAGE_IMG);
+            }
+          }}
+        />
 
         {/* Fotoğraf Altı Yazı Alanı */}
         <View style={styles.captionArea}>
@@ -98,27 +85,6 @@ const styles = StyleSheet.create({
     height: 180,
     borderRadius: 3,
     backgroundColor: '#EAD9C0',
-  },
-  missingPhotoBox: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 14,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: colors.burgundy,
-  },
-  missingPhotoTitle: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: colors.burgundyDark,
-    marginTop: 6,
-    textAlign: 'center',
-  },
-  missingPhotoSub: {
-    fontSize: 9.5,
-    color: colors.textSecondary,
-    marginTop: 2,
-    textAlign: 'center',
   },
   captionArea: {
     marginTop: 8,

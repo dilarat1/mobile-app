@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, Image, TouchableOpacity, StyleSheet, Alert, TextInput } from 'react-native';
-import * as ImagePicker from 'expo-image-picker';
+import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
-import { toPersistentImageUri } from '../utils/mediaUtils';
 import { isTimeReached, formatRemainingTime, checkLocationLock } from '../utils/lockUtils';
 import LockBadges from './LockBadges';
 import InstaxFrame from './InstaxFrame';
@@ -15,7 +14,7 @@ export default function CapsuleCard({
   currentUser,
   onUnlockSuccess,
   onPressCard,
-  onAddMemory,
+  onDelete,
 }) {
   const [isUnlocked, setIsUnlocked] = useState(capsule.isUnlocked);
   const [showRiddleModal, setShowRiddleModal] = useState(false);
@@ -106,64 +105,6 @@ export default function CapsuleCard({
     setLikeCount(isLiked ? likeCount - 1 : likeCount + 1);
   };
 
-  // Eksik / yüklenemeyen Polaroid çerçevesine doğrudan galeriden kalıcı fotoğraf seçme
-  const handlePickPhotoForCapsule = async (memoryId = null) => {
-    try {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsMultipleSelection: true,
-        selectionLimit: 6,
-        quality: 0.7,
-        base64: true,
-      });
-
-      if (!result.canceled && result.assets && result.assets.length > 0 && onAddMemory) {
-        const converted = [];
-        for (const asset of result.assets) {
-          const uri = await toPersistentImageUri(asset);
-          if (uri) converted.push(uri);
-        }
-        if (converted.length === 0) return;
-
-        if (memoryId) {
-          // İlk seçilen görseli mevcut çerçeveye koy
-          await onAddMemory(
-            capsule.id,
-            { image: converted[0] },
-            { replaceMemoryId: memoryId }
-          );
-          // Birden fazla seçildiyse kalanları yeni polaroid olarak ekle
-          if (converted.length > 1) {
-            const extraPolaroids = converted.slice(1).map((uri, idx) => ({
-              id: `mem_${Date.now()}_extra_${idx}`,
-              type: 'polaroid',
-              image: uri,
-              caption: capsule.title,
-              date: capsule.createdAt,
-              rotation: idx % 2 === 0 ? '2deg' : '-2deg',
-              tapeColor: colors.washiKraft,
-            }));
-            await onAddMemory(capsule.id, extraPolaroids);
-          }
-        } else {
-          // previewCover çerçevesi için seçilen tüm fotoğrafları polaroid listesine ekle
-          const newPolaroids = converted.map((uri, idx) => ({
-            id: `mem_${Date.now()}_img_${idx}`,
-            type: 'polaroid',
-            image: uri,
-            caption: capsule.title,
-            date: capsule.createdAt,
-            rotation: idx % 2 === 0 ? '-2deg' : '2deg',
-            tapeColor: colors.washiKraft,
-          }));
-          await onAddMemory(capsule.id, newPolaroids);
-        }
-      }
-    } catch (e) {
-      Alert.alert('Hata', 'Görsel seçilirken bir sorun oluştu.');
-    }
-  };
-
   return (
     <View style={styles.cardContainer}>
       {/* Kartın Sol Üstündeki Sevimli Washi Bant Efekti */}
@@ -185,9 +126,18 @@ export default function CapsuleCard({
           ]}
         >
           <Text style={styles.typeBadgeText}>
-            {capsule.isGroup ? `👥 Grup (${capsule.collaboratorCount})` : '🔒 Kişisel'}
+            {capsule.isGroup ? `Grup (${capsule.collaboratorCount})` : 'Kişisel'}
           </Text>
         </View>
+
+        {onDelete && (
+          <TouchableOpacity
+            style={{ marginLeft: 8, padding: 4 }}
+            onPress={() => onDelete(capsule.id)}
+          >
+            <Ionicons name="trash-outline" size={16} color={colors.textSecondary} />
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* 2. BAŞLIK VE AÇIKLAMA */}
@@ -256,7 +206,6 @@ export default function CapsuleCard({
                 date={capsule.createdAt}
                 rotation="-2deg"
                 tapeColor={colors.washiKraft}
-                onPickReplacement={() => handlePickPhotoForCapsule(null)}
               />
             )}
 
@@ -272,7 +221,6 @@ export default function CapsuleCard({
                     date={mem.date}
                     rotation={mem.rotation}
                     tapeColor={mem.tapeColor}
-                    onPickReplacement={() => handlePickPhotoForCapsule(mem.id)}
                   />
                 );
               }
@@ -354,21 +302,16 @@ export default function CapsuleCard({
         </View>
       )}
 
-      {/* 5. ALT ETKİLEŞİM ÇUBUĞU (Kalp/Beğeni, Anı Ekle, Paylaş) */}
+      {/* 5. ALT ETKİLEŞİM ÇUBUĞU */}
       <View style={styles.footerRow}>
         <TouchableOpacity style={styles.likeBtn} onPress={toggleLike} activeOpacity={0.7}>
-          <Text style={styles.likeIcon}>{isLiked ? '❤️' : '🤍'}</Text>
-          <Text style={styles.likeCountText}>{likeCount} Nostalji</Text>
+          <Ionicons
+            name={isLiked ? 'heart' : 'heart-outline'}
+            size={16}
+            color={colors.burgundy}
+          />
+          <Text style={styles.likeCountText}> {likeCount} Nostalji</Text>
         </TouchableOpacity>
-
-        {capsule.isGroup && (
-          <TouchableOpacity
-            style={styles.addMemoryBtn}
-            onPress={onPressCard || (() => Alert.alert('📸 Anı Ekle', 'Kapsül detayında anı ekleme penceresi açılıyor.'))}
-          >
-            <Text style={styles.addMemoryBtnText}>➕ Anı Ekle</Text>
-          </TouchableOpacity>
-        )}
 
         {onPressCard && (
           <TouchableOpacity style={styles.detailBtn} onPress={onPressCard}>

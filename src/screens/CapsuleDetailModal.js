@@ -13,8 +13,6 @@ import {
 } from 'react-native';
 import { colors } from '../theme/colors';
 import { Ionicons } from '@expo/vector-icons';
-import * as ImagePicker from 'expo-image-picker';
-import { toPersistentImageUri } from '../utils/mediaUtils';
 import { isTimeReached, formatRemainingTime, checkLocationLock } from '../utils/lockUtils';
 import LockBadges from '../components/LockBadges';
 import InstaxFrame from '../components/InstaxFrame';
@@ -28,7 +26,6 @@ export default function CapsuleDetailModal({
   currentUser,
   onClose,
   onUnlock,
-  onAddMemory,
   onDelete,
 }) {
   const [isUnlocked, setIsUnlocked] = useState(capsule?.isUnlocked || false);
@@ -36,10 +33,6 @@ export default function CapsuleDetailModal({
   const [riddleAnswer, setRiddleAnswer] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
   const [isCheckingLoc, setIsCheckingLoc] = useState(false);
-  const [showAddMemoryModal, setShowAddMemoryModal] = useState(false);
-  const [newPostItText, setNewPostItText] = useState('');
-  const [newPickedImages, setNewPickedImages] = useState([]);
-  const [newPhotoCaption, setNewPhotoCaption] = useState('');
 
   if (!capsule) return null;
 
@@ -111,116 +104,6 @@ export default function CapsuleDetailModal({
     }
   };
 
-  // Mevcut boş bir Polaroid çerçevesine doğrudan galeriden fotoğraf seçip kalıcı kaydetme
-  const handleReplacePolaroidImage = async (memoryId) => {
-    try {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsMultipleSelection: true,
-        selectionLimit: 6,
-        quality: 0.7,
-        base64: true,
-      });
-      if (!result.canceled && result.assets && result.assets.length > 0 && onAddMemory) {
-        const converted = [];
-        for (const asset of result.assets) {
-          const persistentUri = await toPersistentImageUri(asset);
-          if (persistentUri) converted.push(persistentUri);
-        }
-        if (converted.length === 0) return;
-
-        if (memoryId) {
-          onAddMemory(
-            capsule.id,
-            { image: converted[0] },
-            { replaceMemoryId: memoryId }
-          );
-        } else {
-          const newPolaroids = converted.map((uri, idx) => ({
-            id: `mem_${Date.now()}_img_${idx}`,
-            type: 'polaroid',
-            image: uri,
-            caption: capsule.title,
-            date: capsule.createdAt,
-            rotation: idx % 2 === 0 ? '-2deg' : '2deg',
-            tapeColor: colors.washiKraft,
-          }));
-          onAddMemory(capsule.id, newPolaroids);
-        }
-      }
-    } catch (e) {
-      Alert.alert('Hata', 'Görsel yüklenirken bir sorun oluştu.');
-    }
-  };
-
-  // Yeni anı modalında çoklu fotoğraf seçme
-  const handlePickNewModalImages = async () => {
-    try {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsMultipleSelection: true,
-        selectionLimit: 6,
-        quality: 0.7,
-        base64: true,
-      });
-      if (!result.canceled && result.assets && result.assets.length > 0) {
-        const converted = [];
-        for (const asset of result.assets) {
-          const uri = await toPersistentImageUri(asset);
-          if (uri) converted.push(uri);
-        }
-        setNewPickedImages((prev) => [...prev, ...converted]);
-      }
-    } catch (e) {
-      Alert.alert('Hata', 'Fotoğraf seçilemedi.');
-    }
-  };
-
-  // Yeni anı ekleme (Fotoğraflar + Post-it birlikte)
-  const handleSaveMemory = () => {
-    if (newPickedImages.length === 0 && !newPostItText.trim()) return;
-
-    const todayStr = new Date().toLocaleDateString('tr-TR', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    });
-
-    const itemsToAdd = [];
-
-    newPickedImages.forEach((uri, idx) => {
-      itemsToAdd.push({
-        id: `mem_${Date.now()}_img_${idx}`,
-        type: 'polaroid',
-        image: uri,
-        caption: newPhotoCaption.trim() || capsule.title,
-        date: todayStr,
-        rotation: idx % 2 === 0 ? '-2deg' : '2deg',
-        tapeColor: colors.washiKraft,
-      });
-    });
-
-    if (newPostItText.trim()) {
-      itemsToAdd.push({
-        id: `mem_${Date.now()}_not`,
-        type: 'postit',
-        content: newPostItText.trim(),
-        author: currentUser?.name || 'Kullanıcı',
-        color: '#FFF6D1',
-        pinColor: colors.pinRed,
-      });
-    }
-
-    if (onAddMemory && itemsToAdd.length > 0) {
-      onAddMemory(capsule.id, itemsToAdd);
-    }
-
-    setNewPickedImages([]);
-    setNewPhotoCaption('');
-    setNewPostItText('');
-    setShowAddMemoryModal(false);
-  };
-
   const content = (
       <View style={styles.container}>
         {/* Üst Bar: Geri Dön Butonu ve Başlık */}
@@ -231,7 +114,16 @@ export default function CapsuleDetailModal({
           <Text style={styles.topBarTitle} numberOfLines={1}>
             {capsule.title}
           </Text>
-          <View style={{ width: 70 }} />
+          {onDelete ? (
+            <TouchableOpacity
+              style={{ width: 70, alignItems: 'flex-end' }}
+              onPress={() => onDelete(capsule.id)}
+            >
+              <Ionicons name="trash-outline" size={20} color="#FFF" />
+            </TouchableOpacity>
+          ) : (
+            <View style={{ width: 70 }} />
+          )}
         </View>
 
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
@@ -374,7 +266,6 @@ export default function CapsuleDetailModal({
                     date={capsule.createdAt}
                     rotation="-2deg"
                     tapeColor={colors.washiKraft}
-                    onPickReplacement={() => handleReplacePolaroidImage(null)}
                   />
                 )}
 
@@ -390,7 +281,6 @@ export default function CapsuleDetailModal({
                         date={mem.date}
                         rotation={mem.rotation || '-2deg'}
                         tapeColor={mem.tapeColor}
-                        onPickReplacement={() => handleReplacePolaroidImage(mem.id)}
                       />
                     );
                   }
@@ -436,104 +326,11 @@ export default function CapsuleDetailModal({
                   pinColor={colors.pinRed}
                 />
               )}
-
-              {/* Kapsüle Yeni Anı Ekle Butonu */}
-              <TouchableOpacity
-                style={styles.addMemoryFullBtn}
-                onPress={() => setShowAddMemoryModal(true)}
-              >
-                <Text style={styles.addMemoryFullBtnText}>➕ Bu Kapsüle Yeni Anı Ekle</Text>
-              </TouchableOpacity>
             </View>
           )}
 
           <View style={{ height: 40 }} />
         </ScrollView>
-
-        {/* Yeni Anı Ekleme Modalı (Fotoğraf + Post-it Not Birlikte) */}
-        {showAddMemoryModal && (
-          <View style={styles.newMemoryModalOverlay}>
-            <View style={styles.newMemoryModalCard}>
-              <Text style={styles.newMemoryModalTitle}>
-                Kapsüle Fotoğraf ve Not Ekle
-              </Text>
-
-              <TouchableOpacity
-                style={styles.modalPickPhotoBtn}
-                onPress={handlePickNewModalImages}
-              >
-                <Ionicons name="image-outline" size={16} color={colors.burgundy} />
-                <Text style={styles.modalPickPhotoText}>
-                  {newPickedImages.length > 0
-                    ? `Fotoğraf Ekle (Seçilen: ${newPickedImages.length})`
-                    : 'Galeriden Fotoğraf Seç (Çoklu)'}
-                </Text>
-              </TouchableOpacity>
-
-              {newPickedImages.length > 0 && (
-                <>
-                  <View style={styles.modalPhotosRow}>
-                    {newPickedImages.map((uri, idx) => (
-                      <View key={idx} style={styles.modalPhotoWrap}>
-                        <Image source={{ uri }} style={styles.modalPhotoThumb} />
-                        <TouchableOpacity
-                          style={styles.modalPhotoRemove}
-                          onPress={() =>
-                            setNewPickedImages((prev) =>
-                              prev.filter((_, i) => i !== idx)
-                            )
-                          }
-                        >
-                          <Ionicons
-                            name="close-circle"
-                            size={18}
-                            color={colors.burgundy}
-                          />
-                        </TouchableOpacity>
-                      </View>
-                    ))}
-                  </View>
-                  <TextInput
-                    style={[styles.newMemoryInput, { height: 40, marginBottom: 10 }]}
-                    placeholder="Fotoğraf altı yazısı (isteğe bağlı)..."
-                    placeholderTextColor="#999"
-                    value={newPhotoCaption}
-                    onChangeText={setNewPhotoCaption}
-                  />
-                </>
-              )}
-
-              <TextInput
-                style={styles.newMemoryInput}
-                placeholder="Post-it notu eklemek istersen buraya yaz..."
-                placeholderTextColor="#999"
-                value={newPostItText}
-                onChangeText={setNewPostItText}
-                multiline
-                numberOfLines={3}
-              />
-              <View style={styles.newMemoryBtnRow}>
-                <TouchableOpacity
-                  style={styles.newMemoryCancelBtn}
-                  onPress={() => {
-                    setNewPickedImages([]);
-                    setNewPhotoCaption('');
-                    setNewPostItText('');
-                    setShowAddMemoryModal(false);
-                  }}
-                >
-                  <Text style={styles.newMemoryCancelText}>İptal</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.newMemorySaveBtn}
-                  onPress={handleSaveMemory}
-                >
-                  <Text style={styles.newMemorySaveText}>Kapsüle Ekle</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </View>
-        )}
       </View>
   );
 
