@@ -122,11 +122,28 @@ function MainApp() {
     }
   };
 
-  // Kapsüle anı eklendiğinde
-  const handleAddMemory = async (capsuleId, newMemory) => {
+  // Kapsüle anı eklendiğinde veya mevcut bir çerçeve görseli güncellendiğinde
+  const handleAddMemory = async (capsuleId, newMemoryOrArray, options = {}) => {
     const target = capsulesList.find((c) => c.id === capsuleId);
-    const memories = target?.memories ? [...target.memories, newMemory] : [newMemory];
-    const updates = { memoryCount: memories.length, memories };
+    const currentMemories = target?.memories || [];
+    let memories;
+
+    if (options.replaceMemoryId) {
+      memories = currentMemories.map((m) =>
+        m.id === options.replaceMemoryId ? { ...m, ...newMemoryOrArray } : m
+      );
+    } else if (Array.isArray(newMemoryOrArray)) {
+      memories = [...currentMemories, ...newMemoryOrArray];
+    } else {
+      memories = [...currentMemories, newMemoryOrArray];
+    }
+
+    const firstPolaroid = memories.find((m) => m.type === 'polaroid' && m.image);
+    const updates = {
+      memoryCount: memories.length,
+      memories,
+      ...(firstPolaroid ? { previewCover: firstPolaroid.image } : {}),
+    };
 
     const updated = await storageService.updateCapsule(capsuleId, updates, capsulesList);
     setCapsulesList(updated);

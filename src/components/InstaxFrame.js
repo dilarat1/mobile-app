@@ -1,8 +1,22 @@
-import React from 'react';
-import { View, Text, Image, StyleSheet } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 
-export default function InstaxFrame({ image, caption, date, rotation = '-2deg', tapeColor = '#E2CA9E' }) {
+export default function InstaxFrame({
+  image,
+  caption,
+  date,
+  rotation = '-2deg',
+  tapeColor = '#E2CA9E',
+  onPickReplacement,
+}) {
+  const [hasError, setHasError] = useState(!image);
+
+  useEffect(() => {
+    setHasError(!image);
+  }, [image]);
+
   return (
     <View style={[styles.outerContainer, { transform: [{ rotate: rotation }] }]}>
       {/* Üst Kısımdaki Washi Bant Sticker */}
@@ -10,8 +24,31 @@ export default function InstaxFrame({ image, caption, date, rotation = '-2deg', 
 
       {/* Polaroid / Instax Çerçevesi */}
       <View style={styles.frame}>
-        <Image source={{ uri: image }} style={styles.photo} resizeMode="cover" />
-        
+        {!hasError && image ? (
+          <Image
+            source={{ uri: image }}
+            style={styles.photo}
+            resizeMode="cover"
+            onError={() => setHasError(true)}
+          />
+        ) : (
+          <TouchableOpacity
+            style={[styles.photo, styles.missingPhotoBox]}
+            onPress={onPickReplacement}
+            disabled={!onPickReplacement}
+          >
+            <Ionicons name="image-outline" size={28} color={colors.burgundy} />
+            <Text style={styles.missingPhotoTitle}>
+              {onPickReplacement ? 'Görseli Seçmek İçin Dokun' : 'Görsel Yüklenemedi'}
+            </Text>
+            {onPickReplacement && (
+              <Text style={styles.missingPhotoSub}>
+                Kalıcı olarak kapsüle kaydedilir
+              </Text>
+            )}
+          </TouchableOpacity>
+        )}
+
         {/* Fotoğraf Altı Yazı Alanı */}
         <View style={styles.captionArea}>
           <Text style={styles.captionText}>{caption}</Text>
@@ -61,6 +98,27 @@ const styles = StyleSheet.create({
     height: 180,
     borderRadius: 3,
     backgroundColor: '#EAD9C0',
+  },
+  missingPhotoBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 14,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: colors.burgundy,
+  },
+  missingPhotoTitle: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: colors.burgundyDark,
+    marginTop: 6,
+    textAlign: 'center',
+  },
+  missingPhotoSub: {
+    fontSize: 9.5,
+    color: colors.textSecondary,
+    marginTop: 2,
+    textAlign: 'center',
   },
   captionArea: {
     marginTop: 8,

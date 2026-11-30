@@ -18,6 +18,7 @@ import { storageService } from '../services/storageService';
 import GinghamHeader from '../components/GinghamHeader';
 import DatePickerField from '../components/DatePickerField';
 import LocationPickerField from '../components/LocationPickerField';
+import { toPersistentImageUri } from '../utils/mediaUtils';
 
 export default function CreateScreen({ currentUser, onCapsuleCreated }) {
   const userName = currentUser?.name || 'Kullanıcı';
@@ -65,9 +66,9 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
   const [riddleAnswer, setRiddleAnswer] = useState('');
   const [riddleHint, setRiddleHint] = useState('');
 
-  // 3. İlk Anı / Scrapbook Öğesi
+  // 3. İlk Anı / Scrapbook Öğesi (Birden fazla fotoğraf destekli)
   const [memoryType, setMemoryType] = useState('polaroid'); // 'polaroid', 'video', 'cassette', 'postit'
-  const [pickedImageUri, setPickedImageUri] = useState(null);
+  const [pickedImages, setPickedImages] = useState([]);
   const [polaroidCaption, setPolaroidCaption] = useState('');
   const [pickedVideoUri, setPickedVideoUri] = useState(null);
   const [videoCaption, setVideoCaption] = useState('');
@@ -80,18 +81,25 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
   const [formError, setFormError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Galeriden fotoğraf seçme
+  // Galeriden fotoğraf seçme (Çoklu seçim + kalıcı Base64 dönüşümü)
   const handlePickImage = async () => {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [4, 3],
-        quality: 0.4,
+        allowsMultipleSelection: true,
+        base64: true,
+        quality: 0.5,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
-        setPickedImageUri(result.assets[0].uri);
+        const converted = [];
+        for (const asset of result.assets) {
+          const persistentUri = await toPersistentImageUri(asset);
+          if (persistentUri) {
+            converted.push(persistentUri);
+          }
+        }
+        setPickedImages((prev) => [...prev, ...converted]);
       }
     } catch (err) {
       Alert.alert('Hata', 'Fotoğraf seçilirken bir sorun oluştu.');
@@ -192,7 +200,7 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
     setRiddleQuestion('');
     setRiddleAnswer('');
     setRiddleHint('');
-    setPickedImageUri(null);
+    setPickedImages([]);
     setPolaroidCaption('');
     setPickedVideoUri(null);
     setVideoCaption('');
@@ -257,15 +265,25 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
     });
 
     const initialMemories = [];
-    // 1. Fotoğraf / Polaroid (Doldurulduysa ekle)
-    if (pickedImageUri || polaroidCaption.trim()) {
+    // 1. Fotoğraf / Polaroid (Seçilen her fotoğrafı ayrı Polaroid çerçevesi olarak ekle)
+    if (pickedImages.length > 0) {
+      pickedImages.forEach((imgUri, idx) => {
+        initialMemories.push({
+          id: `mem_${Date.now()}_img_${idx}`,
+          type: 'polaroid',
+          image: imgUri,
+          caption: polaroidCaption.trim() || title.trim(),
+          date: todayStr,
+          rotation: idx % 2 === 0 ? '-2deg' : '2deg',
+          tapeColor: tapeColor,
+        });
+      });
+    } else if (polaroidCaption.trim()) {
       initialMemories.push({
         id: `mem_${Date.now()}_img`,
         type: 'polaroid',
-        image:
-          pickedImageUri ||
-          'https://images.unsplash.com/photo-1516589178581-6cd7833ae3b2?w=600',
-        caption: polaroidCaption.trim() || title.trim(),
+        image: 'https://images.unsplash.com/photo-1516589178581-6cd7833ae3b2?w=600',
+        caption: polaroidCaption.trim(),
         date: todayStr,
         rotation: '-2deg',
         tapeColor: tapeColor,
@@ -371,7 +389,7 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
       isUnlocked: isInitiallyUnlocked,
       memoryCount: initialMemories.length,
       previewCover:
-        pickedImageUri ||
+        pickedImages[0] ||
         'https://images.unsplash.com/photo-1516589178581-6cd7833ae3b2?w=600',
       tag:
         destination === 'feed'
@@ -865,7 +883,7 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
                 id: 'polaroid',
                 label: 'Fotoğraf',
                 icon: 'camera-outline',
-                added: !!(pickedImageUri || polaroidCaption.trim()),
+                added: !!(pickedImages.length > 0 || polaroidCaption.trim()),
               },
               {
                 id: 'video',
@@ -918,7 +936,7 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
           </View>
 
           {/* Kapsülün İçine Şu An Eklenmiş Olan Tüm Parçaların Canlı Özeti */}
-          {(pickedImageUri ||
+          {(pickedImages.length > 0 ||
             polaroidCaption.trim() ||
             pickedVideoUri ||
             videoCaption.trim() ||
@@ -929,10 +947,12 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
                 Kapsüle Dahil Edilen Parçalar:
               </Text>
               <View style={styles.addedChipsRow}>
-                {(pickedImageUri || polaroidCaption.trim()) && (
+                {(pickedImages.length > 0 || polaroidCaption.trim()) && (
                   <View style={styles.addedChip}>
                     <Ionicons name="camera" size={12} color={colors.burgundy} />
-                    <Text style={styles.addedChipText}>Fotoğraf</Text>
+                    <Text style={styles.addedChipText}>
+                      Fotoğraf ({pickedImages.length || 1})
+                    </Text>
                   </View>
                 )}
                 {(pickedVideoUri || videoCaption.trim()) && (
@@ -962,13 +982,27 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
               <TouchableOpacity style={styles.pickPhotoBtn} onPress={handlePickImage}>
                 <Ionicons name="image-outline" size={16} color={colors.burgundy} />
                 <Text style={styles.pickPhotoBtnText}>
-                  {pickedImageUri ? 'Fotoğrafı Değiştir' : 'Galeriden Fotoğraf Seç'}
+                  {pickedImages.length > 0
+                    ? `Yeni Fotoğraf Ekle (Seçilen: ${pickedImages.length})`
+                    : 'Galeriden Fotoğraf Seç (Çoklu Seçilebilir)'}
                 </Text>
               </TouchableOpacity>
 
-              {pickedImageUri && (
-                <View style={styles.pickedPreviewWrap}>
-                  <Image source={{ uri: pickedImageUri }} style={styles.pickedPreviewImg} />
+              {pickedImages.length > 0 && (
+                <View style={styles.multiPhotosRow}>
+                  {pickedImages.map((uri, idx) => (
+                    <View key={idx} style={styles.multiPhotoItem}>
+                      <Image source={{ uri }} style={styles.pickedPreviewImg} />
+                      <TouchableOpacity
+                        style={styles.removePhotoBtn}
+                        onPress={() =>
+                          setPickedImages((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                      >
+                        <Ionicons name="close-circle" size={20} color={colors.burgundy} />
+                      </TouchableOpacity>
+                    </View>
+                  ))}
                 </View>
               )}
 
@@ -1445,9 +1479,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginVertical: 8,
   },
+  multiPhotosRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginVertical: 8,
+  },
+  multiPhotoItem: {
+    position: 'relative',
+  },
+  removePhotoBtn: {
+    position: 'absolute',
+    top: -6,
+    right: -6,
+    backgroundColor: '#FFF',
+    borderRadius: 10,
+  },
   pickedPreviewImg: {
-    width: 180,
-    height: 135,
+    width: 96,
+    height: 96,
     borderRadius: 8,
     borderWidth: 2,
     borderColor: colors.cardBorder,
