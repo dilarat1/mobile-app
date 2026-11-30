@@ -317,11 +317,12 @@ export default function CapsuleDetailModal({
                   return null;
                 })
               ) : (
-                <View style={styles.emptyMemories}>
-                  <Text style={styles.emptyMemoriesText}>
-                    Bu kapsüle henüz eklenmiş anı yok. İlk anıyı sen ekle!
-                  </Text>
-                </View>
+                <PostItNote
+                  content={capsule.description || capsule.title}
+                  author={capsule.author?.name}
+                  color="#FFF6D1"
+                  pinColor={colors.pinRed}
+                />
               )}
 
               {/* Kapsüle Yeni Anı Ekle Butonu */}

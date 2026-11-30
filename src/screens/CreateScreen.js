@@ -257,40 +257,58 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
     });
 
     const initialMemories = [];
-    if (memoryType === 'polaroid' && (pickedImageUri || polaroidCaption.trim())) {
+    // 1. Fotoğraf / Polaroid (Doldurulduysa ekle)
+    if (pickedImageUri || polaroidCaption.trim()) {
       initialMemories.push({
-        id: `mem_${Date.now()}_1`,
+        id: `mem_${Date.now()}_img`,
         type: 'polaroid',
         image:
           pickedImageUri ||
           'https://images.unsplash.com/photo-1516589178581-6cd7833ae3b2?w=600',
-        caption: polaroidCaption.trim() || 'Anı karesi',
+        caption: polaroidCaption.trim() || title.trim(),
         date: todayStr,
         rotation: '-2deg',
         tapeColor: tapeColor,
       });
-    } else if (memoryType === 'video' && (pickedVideoUri || videoCaption.trim())) {
+    }
+    // 2. Kısa Video (Doldurulduysa ekle)
+    if (pickedVideoUri || videoCaption.trim()) {
       initialMemories.push({
-        id: `mem_${Date.now()}_1`,
+        id: `mem_${Date.now()}_vid`,
         type: 'video',
         uri: pickedVideoUri || '',
         caption: videoCaption.trim() || 'Kısa Video Anısı',
         date: todayStr,
         tapeColor: tapeColor,
       });
-    } else if (memoryType === 'cassette' && cassetteTitle.trim()) {
+    }
+    // 3. Ses Kasedi (Doldurulduysa ekle)
+    if (cassetteTitle.trim()) {
       initialMemories.push({
-        id: `mem_${Date.now()}_1`,
+        id: `mem_${Date.now()}_aud`,
         type: 'cassette',
         title: cassetteTitle.trim(),
         duration: '00:45',
         author: userName,
       });
-    } else if (memoryType === 'postit' && postItContent.trim()) {
+    }
+    // 4. Post-it Notu (Doldurulduysa ekle)
+    if (postItContent.trim()) {
       initialMemories.push({
-        id: `mem_${Date.now()}_1`,
+        id: `mem_${Date.now()}_not`,
         type: 'postit',
         content: postItContent.trim(),
+        author: userName,
+        color: postItColor,
+        pinColor: colors.pinRed,
+      });
+    }
+    // Eğer alt sekmelerden hiçbiri doldurulmadıysa üstteki açıklama/başlığı Post-it anısı olarak ekle
+    if (initialMemories.length === 0) {
+      initialMemories.push({
+        id: `mem_${Date.now()}_def`,
+        type: 'postit',
+        content: description.trim() || title.trim(),
         author: userName,
         color: postItColor,
         pinColor: colors.pinRed,

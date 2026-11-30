@@ -180,54 +180,63 @@ export default function CapsuleCard({ capsule, currentUser, onUnlockSuccess, onP
             <Text style={styles.scrapbookBannerText}>🎀 Nostalji Albümü Açıldı 🎀</Text>
           </View>
 
-          {/* Anılar Listesi (Polaroid, Kaset, Post-it) */}
-          {capsule.memories && capsule.memories.map((mem) => {
-            if (mem.type === 'polaroid') {
-              return (
-                <InstaxFrame
-                  key={mem.id}
-                  image={mem.image}
-                  caption={mem.caption}
-                  date={mem.date}
-                  rotation={mem.rotation}
-                  tapeColor={mem.tapeColor}
-                />
-              );
-            }
-            if (mem.type === 'video') {
-              return (
-                <VideoMemoryCard
-                  key={mem.id}
-                  uri={mem.uri}
-                  caption={mem.caption}
-                  date={mem.date}
-                  tapeColor={mem.tapeColor}
-                />
-              );
-            }
-            if (mem.type === 'cassette') {
-              return (
-                <CassettePlayer
-                  key={mem.id}
-                  title={mem.title}
-                  duration={mem.duration}
-                  author={mem.author}
-                />
-              );
-            }
-            if (mem.type === 'postit') {
-              return (
-                <PostItNote
-                  key={mem.id}
-                  content={mem.content}
-                  author={mem.author}
-                  color={mem.color}
-                  pinColor={mem.pinColor}
-                />
-              );
-            }
-            return null;
-          })}
+          {/* Anılar Listesi (Polaroid, Video, Kaset, Post-it) */}
+          {capsule.memories && capsule.memories.length > 0 ? (
+            capsule.memories.map((mem) => {
+              if (mem.type === 'polaroid') {
+                return (
+                  <InstaxFrame
+                    key={mem.id}
+                    image={mem.image}
+                    caption={mem.caption}
+                    date={mem.date}
+                    rotation={mem.rotation}
+                    tapeColor={mem.tapeColor}
+                  />
+                );
+              }
+              if (mem.type === 'video') {
+                return (
+                  <VideoMemoryCard
+                    key={mem.id}
+                    uri={mem.uri}
+                    caption={mem.caption}
+                    date={mem.date}
+                    tapeColor={mem.tapeColor}
+                  />
+                );
+              }
+              if (mem.type === 'cassette') {
+                return (
+                  <CassettePlayer
+                    key={mem.id}
+                    title={mem.title}
+                    duration={mem.duration}
+                    author={mem.author}
+                  />
+                );
+              }
+              if (mem.type === 'postit') {
+                return (
+                  <PostItNote
+                    key={mem.id}
+                    content={mem.content}
+                    author={mem.author}
+                    color={mem.color}
+                    pinColor={mem.pinColor}
+                  />
+                );
+              }
+              return null;
+            })
+          ) : (
+            <PostItNote
+              content={capsule.description || capsule.title}
+              author={capsule.author?.name}
+              color="#FFF6D1"
+              pinColor={colors.pinRed}
+            />
+          )}
         </View>
       )}
 
