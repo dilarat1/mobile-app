@@ -1,10 +1,7 @@
 import { initializeApp, getApps } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { initializeFirestore } from 'firebase/firestore';
 
-// 🔥 FIREBASE AYARLARI:
-// Firebase Console (console.firebase.google.com) üzerinden "Web App" ekleyip
-// sana verilen firebaseConfig bilgilerini aşağıdaki alanlara yapıştır:
 export const firebaseConfig = {
   apiKey: 'AIzaSyC78IOFnvgQAy-WZLizI_IGrmdXaAp-nys',
   authDomain: 'timecapsule-a11ba.firebaseapp.com',
@@ -15,7 +12,6 @@ export const firebaseConfig = {
   measurementId: 'G-BZHB9DXSVF',
 };
 
-// Firebase ayarlarının doldurulup doldurulmadığını kontrol eder
 export const isFirebaseConfigured =
   firebaseConfig.apiKey &&
   !firebaseConfig.apiKey.startsWith('BURAYA_');
@@ -27,7 +23,9 @@ let db = null;
 if (isFirebaseConfigured) {
   app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
   auth = getAuth(app);
-  db = getFirestore(app);
+  db = initializeFirestore(app, {
+    experimentalAutoDetectLongPolling: true,
+  });
 }
 
 export { app, auth, db };
