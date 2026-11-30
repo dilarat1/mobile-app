@@ -246,7 +246,7 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
       String(targetDate.getMinutes()).padStart(2, '0');
 
     const calculatedRemainingDays = Math.max(
-      1,
+      0,
       Math.ceil((targetDate.getTime() - Date.now()) / 86400000)
     );
 

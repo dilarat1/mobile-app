@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, Image, TouchableOpacity, StyleSheet, Alert, TextInput } from 'react-native';
 import { colors } from '../theme/colors';
+import { isTimeReached, formatRemainingTime } from '../utils/lockUtils';
 import LockBadges from './LockBadges';
 import InstaxFrame from './InstaxFrame';
 import CassettePlayer from './CassettePlayer';
@@ -17,28 +18,37 @@ export default function CapsuleCard({ capsule, onUnlockSuccess, onPressCard }) {
 
   // Kilit açma butonu tıklama mantığı
   const handleUnlockPress = () => {
-    // 1. Eğer şifre / bilmece kilidi varsa modal aç
+    const timeOk = isTimeReached(capsule.locks.time);
+
+    // 1. Zaman kilidi henüz dolmadıysa
+    if (capsule.locks.time?.enabled && !timeOk) {
+      Alert.alert(
+        'Açılış Zamanı Gelmedi',
+        `Bu kapsül ${formatRemainingTime(capsule.locks.time)} açılacaktır.`
+      );
+      return;
+    }
+
+    // 2. Şifre / bilmece kilidi varsa ve çözülmediyse
     if (capsule.locks.riddle?.enabled && !capsule.locks.riddle.isSolved) {
       setShowRiddleModal(true);
       return;
     }
 
-    // 2. Eğer sadece mekan kilidi varsa ve yakınsa
-    if (capsule.locks.location?.enabled && capsule.locks.location.isNearby) {
-      setIsUnlocked(true);
-      setIsExpanded(true);
-      Alert.alert('🎉 Harika!', `${capsule.locks.location.name} konumundasın! Kapsül açıldı.`);
+    // 3. Mekan kilidi varsa ve yakında değilse
+    if (capsule.locks.location?.enabled && !capsule.locks.location.isNearby) {
+      Alert.alert(
+        'Mekan Şartı',
+        `Bu kapsülü açmak için belirlenen konumda (${capsule.locks.location.name}) olmalısın.`
+      );
       return;
     }
 
-    // 3. Eğer sadece zaman kilidi varsa
-    if (capsule.locks.time?.enabled && !capsule.locks.location?.enabled && !capsule.locks.riddle?.enabled) {
-      Alert.alert('⏳ Sabır...', `Bu kapsül ${capsule.locks.time.label} tarihinde açılacaktır.`);
-      return;
-    }
-
-    // 4. Genel kilit durumu
-    Alert.alert('🔒 Kilit Şartları', 'Bu kapsülü açmak için belirtilen kilit şartlarının tamamlanması gerekiyor.');
+    // Tüm şartlar sağlandı -> Kapsülü Aç!
+    setIsUnlocked(true);
+    setIsExpanded(true);
+    if (onUnlockSuccess) onUnlockSuccess(capsule.id);
+    Alert.alert('Kapsül Açıldı!', 'Tüm kilit şartları sağlandı, anıların açığa çıktı.');
   };
 
   // Bilmece cevabını kontrol etme (Türkçe büyük/küçük harf duyarsız)
@@ -114,13 +124,13 @@ export default function CapsuleCard({ capsule, onUnlockSuccess, onPressCard }) {
             {/* Kilit Açma Butonu */}
             <TouchableOpacity style={styles.unlockActionBtn} onPress={handleUnlockPress}>
               <Text style={styles.unlockActionBtnText}>
-                {capsule.locks.riddle?.enabled
-                  ? '🧩 Şifreyi / Soruyu Yanıtla'
-                  : capsule.locks.location?.isNearby
-                  ? '📍 Mekandasın, Hemen Aç!'
-                  : capsule.locks.time?.enabled
-                  ? '⏳ Zamanın Gelmesini Bekle'
-                  : '🗝️ Kilidi Açmayı Dene'}
+                {capsule.locks.time?.enabled && !isTimeReached(capsule.locks.time)
+                  ? `Açılış Bekleniyor (${formatRemainingTime(capsule.locks.time)})`
+                  : capsule.locks.riddle?.enabled
+                  ? 'Şifreyi / Soruyu Yanıtla'
+                  : capsule.locks.location?.enabled && !capsule.locks.location?.isNearby
+                  ? 'Konum Şartı Gerekli'
+                  : 'Kapsülü Aç'}
               </Text>
             </TouchableOpacity>
           </View>

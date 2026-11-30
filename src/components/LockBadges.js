@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { colors } from '../theme/colors';
+import { isTimeReached, formatRemainingTime } from '../utils/lockUtils';
 
 export default function LockBadges({ locks, lockType, isUnlocked }) {
   if (isUnlocked) {
@@ -35,12 +36,17 @@ export default function LockBadges({ locks, lockType, isUnlocked }) {
       <View style={styles.badgesList}>
         {/* 1. ZAMAN KİLİDİ */}
         {time?.enabled && (
-          <View style={[styles.badge, styles.timeBadge]}>
+          <View
+            style={[
+              styles.badge,
+              isTimeReached(time) ? styles.locationBadge : styles.timeBadge,
+            ]}
+          >
             <Text style={styles.badgeIcon}>⏳</Text>
             <View style={styles.badgeContent}>
               <Text style={styles.badgeLabel}>Açılış Zamanı</Text>
               <Text style={styles.badgeValue}>
-                {time.remainingDays ? `${time.remainingDays} gün sonra` : time.label}
+                {formatRemainingTime(time)}
               </Text>
             </View>
           </View>

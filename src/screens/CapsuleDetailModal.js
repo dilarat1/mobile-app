@@ -12,6 +12,7 @@ import {
   Platform,
 } from 'react-native';
 import { colors } from '../theme/colors';
+import { isTimeReached, formatRemainingTime } from '../utils/lockUtils';
 import LockBadges from '../components/LockBadges';
 import InstaxFrame from '../components/InstaxFrame';
 import CassettePlayer from '../components/CassettePlayer';
@@ -37,27 +38,32 @@ export default function CapsuleDetailModal({
 
   // Kilit açma işlemi
   const handleTryUnlock = () => {
-    // Şifre kilidi varsa
+    const timeOk = isTimeReached(capsule.locks.time);
+
+    if (capsule.locks.time?.enabled && !timeOk) {
+      Alert.alert(
+        'Açılış Zamanı Gelmedi',
+        `Bu kapsül ${formatRemainingTime(capsule.locks.time)} açılacaktır.`
+      );
+      return;
+    }
+
     if (capsule.locks.riddle?.enabled && !capsule.locks.riddle.isSolved) {
       setShowRiddleInput(true);
       return;
     }
 
-    // Mekan kilidi varsa ve yakınsa
-    if (capsule.locks.location?.enabled && capsule.locks.location.isNearby) {
-      setIsUnlocked(true);
-      if (onUnlock) onUnlock(capsule.id);
-      Alert.alert('🎉 Harika!', 'Belirtilen konumdasın, kapsülün mührü söküldü!');
+    if (capsule.locks.location?.enabled && !capsule.locks.location.isNearby) {
+      Alert.alert(
+        'Mekan Şartı',
+        `Bu kapsülü açmak için belirlenen konumda (${capsule.locks.location.name}) olmalısın.`
+      );
       return;
     }
 
-    // Sadece zaman kilidi varsa
-    if (capsule.locks.time?.enabled && !capsule.locks.location?.enabled && !capsule.locks.riddle?.enabled) {
-      Alert.alert('⏳ Zamanı Gelmedi', `Bu kapsülün açılmasına daha ${capsule.locks.time.remainingDays || 'birkaç'} gün var.`);
-      return;
-    }
-
-    Alert.alert('🔒 Kilit Şartları', 'Bu kapsülü açabilmek için tüm kilit koşullarının sağlanması gerekir.');
+    setIsUnlocked(true);
+    if (onUnlock) onUnlock(capsule.id);
+    Alert.alert('Kapsül Açıldı!', 'Tüm kilit şartları sağlandı, mühür kırıldı.');
   };
 
   // Bilmece cevabı kontrolü (Türkçe büyük/küçük harf duyarsız)
