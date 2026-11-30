@@ -3,11 +3,9 @@ import {
   View,
   Text,
   FlatList,
-  TextInput,
   TouchableOpacity,
   StyleSheet,
   StatusBar,
-  Image,
   ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,20 +15,10 @@ import CapsuleCard from '../components/CapsuleCard';
 
 export default function FeedScreen({
   capsules = [],
-  currentUser,
   onNavigateToCreate,
-  onNavigateToProfile,
   onSelectCapsule,
 }) {
-  const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilter, setSelectedFilter] = useState('all'); // 'all', 'group', 'locked', 'unlocked'
-
-  const userName = currentUser?.name?.split(' ')[0] || 'Misafir';
-  const userAvatar =
-    currentUser?.avatar ||
-    'https://ui-avatars.com/api/?name=' +
-      encodeURIComponent(userName) +
-      '&background=731C28&color=FAF7F2';
 
   const totalCount = capsules.length;
   const lockedCount = capsules.filter((c) => !c.isUnlocked).length;
@@ -38,17 +26,9 @@ export default function FeedScreen({
   const groupCount = capsules.filter((c) => c.isGroup).length;
 
   const filteredCapsules = capsules.filter((item) => {
-    const matchesSearch =
-      item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.author?.name?.toLowerCase().includes(searchQuery.toLowerCase());
-
-    if (!matchesSearch) return false;
-
     if (selectedFilter === 'group') return item.isGroup;
     if (selectedFilter === 'locked') return !item.isUnlocked;
     if (selectedFilter === 'unlocked') return item.isUnlocked;
-
     return true;
   });
 
@@ -68,60 +48,8 @@ export default function FeedScreen({
         subtitle="Anılarını Kilitle, Zamanı Gelince Aç"
       />
 
-      {/* Karşılama & Mini Profil / Özet Şeridi */}
-      <View style={styles.welcomeStrip}>
-        <View style={styles.welcomeLeft}>
-          <Text style={styles.welcomeGreeting}>Merhaba, {userName}</Text>
-          <View style={styles.statsRow}>
-            <View style={styles.statItem}>
-              <Ionicons name="cube-outline" size={12} color={colors.textSecondary} />
-              <Text style={styles.statText}>{totalCount} Kapsül</Text>
-            </View>
-            <Text style={styles.statDot}>•</Text>
-            <View style={styles.statItem}>
-              <Ionicons name="lock-closed-outline" size={12} color={colors.textSecondary} />
-              <Text style={styles.statText}>{lockedCount} Mühürlü</Text>
-            </View>
-            <Text style={styles.statDot}>•</Text>
-            <View style={styles.statItem}>
-              <Ionicons name="lock-open-outline" size={12} color={colors.textSecondary} />
-              <Text style={styles.statText}>{unlockedCount} Açık</Text>
-            </View>
-          </View>
-        </View>
-
-        <TouchableOpacity
-          style={styles.profileChip}
-          onPress={onNavigateToProfile}
-          activeOpacity={0.8}
-        >
-          <Image source={{ uri: userAvatar }} style={styles.profileAvatar} />
-        </TouchableOpacity>
-      </View>
-
-      {/* Arama ve Filtreleme Bölümü */}
-      <View style={styles.searchFilterContainer}>
-        <View style={styles.searchBar}>
-          <Ionicons
-            name="search-outline"
-            size={16}
-            color={colors.textMuted}
-            style={styles.searchIcon}
-          />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Kapsül, anı veya arkadaş ara..."
-            placeholderTextColor="#8C7979"
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
-          {searchQuery.length > 0 && (
-            <TouchableOpacity onPress={() => setSearchQuery('')}>
-              <Ionicons name="close-circle" size={17} color={colors.textMuted} />
-            </TouchableOpacity>
-          )}
-        </View>
-
+      {/* İnce Filtre Sekmeleri */}
+      <View style={styles.filterBar}>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -155,7 +83,7 @@ export default function FeedScreen({
         </ScrollView>
       </View>
 
-      {/* Kapsül Akışı Listesi */}
+      {/* Instagram Tarzı Kapsül Akışı */}
       <FlatList
         data={filteredCapsules}
         keyExtractor={(item) => item.id}
@@ -185,7 +113,7 @@ export default function FeedScreen({
 
             <View style={styles.emptyIconCircle}>
               <Ionicons
-                name={totalCount === 0 ? 'hourglass-outline' : 'search-outline'}
+                name="hourglass-outline"
                 size={28}
                 color={colors.burgundy}
               />
@@ -193,14 +121,14 @@ export default function FeedScreen({
 
             <Text style={styles.emptyTitle}>
               {totalCount === 0
-                ? 'İlk Anını Mühürlemeye Hazır Mısın?'
-                : 'Sonuç Bulunamadı'}
+                ? 'Akışın Henüz Boş'
+                : 'Bu Kategoride Kapsül Yok'}
             </Text>
 
             <Text style={styles.emptySub}>
               {totalCount === 0
-                ? 'Arkadaşlarınla ya da kendine özel sakladığın tüm zaman kapsülleri burada görünecek. Fotoğraf, ses kaydı veya bir not bırakarak başla.'
-                : 'Arama kelimeni veya seçili filtreyi değiştirerek tekrar deneyebilirsin.'}
+                ? 'Arkadaşlarınla ya da kendine özel sakladığın tüm kapsüller burada akışta görünecek.'
+                : 'Diğer sekmelere geçerek tüm kapsülleri görüntüleyebilirsin.'}
             </Text>
 
             {totalCount === 0 && onNavigateToCreate && (
@@ -225,91 +153,14 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
-  welcomeStrip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginHorizontal: 16,
-    marginTop: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    backgroundColor: colors.cardBg,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: colors.cardBorder,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    elevation: 2,
-  },
-  welcomeLeft: {
-    flex: 1,
-  },
-  welcomeGreeting: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: colors.burgundyDark,
-  },
-  statsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 4,
-  },
-  statItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  statText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.textSecondary,
-  },
-  statDot: {
-    fontSize: 10,
-    color: colors.textMuted,
-    marginHorizontal: 6,
-  },
-  profileChip: {
-    padding: 2,
-    borderRadius: 22,
-    borderWidth: 1.5,
-    borderColor: colors.burgundy,
-  },
-  profileAvatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-  },
-  searchFilterContainer: {
-    paddingHorizontal: 16,
-    paddingTop: 10,
+  filterBar: {
+    paddingTop: 12,
     paddingBottom: 6,
-  },
-  searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.parchment,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  searchIcon: {
-    marginRight: 8,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 13,
-    color: colors.textPrimary,
   },
   filterPillsRow: {
     flexDirection: 'row',
     gap: 8,
-    marginTop: 10,
-    paddingRight: 16,
+    paddingHorizontal: 16,
   },
   filterPill: {
     flexDirection: 'row',
@@ -339,12 +190,12 @@ const styles = StyleSheet.create({
   },
   emptyCard: {
     marginHorizontal: 16,
-    marginTop: 22,
+    marginTop: 28,
     backgroundColor: colors.cardBg,
     borderRadius: 18,
     borderWidth: 1.5,
     borderColor: colors.cardBorder,
-    paddingVertical: 30,
+    paddingVertical: 32,
     paddingHorizontal: 22,
     alignItems: 'center',
     position: 'relative',
