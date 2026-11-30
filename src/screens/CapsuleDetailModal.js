@@ -267,6 +267,18 @@ export default function CapsuleDetailModal({
                 <Text style={styles.celebrationStar}>✦</Text>
               </View>
 
+              {capsule.previewCover &&
+                !capsule.previewCover.includes('images.unsplash.com') &&
+                !(capsule.memories || []).some((m) => m.type === 'polaroid') && (
+                  <InstaxFrame
+                    image={capsule.previewCover}
+                    caption={capsule.title}
+                    date={capsule.createdAt}
+                    rotation="-2deg"
+                    tapeColor={colors.washiKraft}
+                  />
+                )}
+
               {/* Anılar Listesi (Polaroid, Kaset, Post-it) */}
               {capsule.memories && capsule.memories.length > 0 ? (
                 capsule.memories.map((mem) => {

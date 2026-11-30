@@ -180,6 +180,19 @@ export default function CapsuleCard({ capsule, currentUser, onUnlockSuccess, onP
             <Text style={styles.scrapbookBannerText}>🎀 Nostalji Albümü Açıldı 🎀</Text>
           </View>
 
+          {/* Eğer kapakta seçilmiş gerçek bir fotoğraf varsa ve memories listesinde polaroid yoksa onu da göster */}
+          {capsule.previewCover &&
+            !capsule.previewCover.includes('images.unsplash.com') &&
+            !(capsule.memories || []).some((m) => m.type === 'polaroid') && (
+              <InstaxFrame
+                image={capsule.previewCover}
+                caption={capsule.title}
+                date={capsule.createdAt}
+                rotation="-2deg"
+                tapeColor={colors.washiKraft}
+              />
+            )}
+
           {/* Anılar Listesi (Polaroid, Video, Kaset, Post-it) */}
           {capsule.memories && capsule.memories.length > 0 ? (
             capsule.memories.map((mem) => {

@@ -856,15 +856,35 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
         <View style={styles.cardSection}>
           <Text style={styles.sectionTitle}>4. İçerik / Anı Ekle</Text>
           <Text style={styles.sectionSubtitle}>
-            Kapsülünün içine koyacağın ilk parçayı hazırla:
+            Fotoğraf, kısa video, ses ve notların hepsini aynı kapsülün içine birlikte ekleyebilirsin:
           </Text>
 
           <View style={styles.memoryTypeRow}>
             {[
-              { id: 'polaroid', label: 'Fotoğraf', icon: 'camera-outline' },
-              { id: 'video', label: 'Kısa Video', icon: 'videocam-outline' },
-              { id: 'cassette', label: 'Ses', icon: 'mic-outline' },
-              { id: 'postit', label: 'Not', icon: 'document-text-outline' },
+              {
+                id: 'polaroid',
+                label: 'Fotoğraf',
+                icon: 'camera-outline',
+                added: !!(pickedImageUri || polaroidCaption.trim()),
+              },
+              {
+                id: 'video',
+                label: 'Kısa Video',
+                icon: 'videocam-outline',
+                added: !!(pickedVideoUri || videoCaption.trim()),
+              },
+              {
+                id: 'cassette',
+                label: 'Ses',
+                icon: 'mic-outline',
+                added: !!cassetteTitle.trim(),
+              },
+              {
+                id: 'postit',
+                label: 'Not',
+                icon: 'document-text-outline',
+                added: !!postItContent.trim(),
+              },
             ].map((m) => {
               const active = memoryType === m.id;
               return (
@@ -874,9 +894,15 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
                   onPress={() => setMemoryType(m.id)}
                 >
                   <Ionicons
-                    name={m.icon}
+                    name={m.added ? 'checkmark-circle' : m.icon}
                     size={14}
-                    color={active ? '#FFFFFF' : colors.textSecondary}
+                    color={
+                      active
+                        ? '#FFFFFF'
+                        : m.added
+                        ? '#215C32'
+                        : colors.textSecondary
+                    }
                   />
                   <Text
                     style={[
@@ -890,6 +916,46 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
               );
             })}
           </View>
+
+          {/* Kapsülün İçine Şu An Eklenmiş Olan Tüm Parçaların Canlı Özeti */}
+          {(pickedImageUri ||
+            polaroidCaption.trim() ||
+            pickedVideoUri ||
+            videoCaption.trim() ||
+            cassetteTitle.trim() ||
+            postItContent.trim()) && (
+            <View style={styles.addedSummaryBox}>
+              <Text style={styles.addedSummaryTitle}>
+                Kapsüle Dahil Edilen Parçalar:
+              </Text>
+              <View style={styles.addedChipsRow}>
+                {(pickedImageUri || polaroidCaption.trim()) && (
+                  <View style={styles.addedChip}>
+                    <Ionicons name="camera" size={12} color={colors.burgundy} />
+                    <Text style={styles.addedChipText}>Fotoğraf</Text>
+                  </View>
+                )}
+                {(pickedVideoUri || videoCaption.trim()) && (
+                  <View style={styles.addedChip}>
+                    <Ionicons name="videocam" size={12} color={colors.burgundy} />
+                    <Text style={styles.addedChipText}>Kısa Video</Text>
+                  </View>
+                )}
+                {cassetteTitle.trim() ? (
+                  <View style={styles.addedChip}>
+                    <Ionicons name="mic" size={12} color={colors.burgundy} />
+                    <Text style={styles.addedChipText}>Ses Kaydı</Text>
+                  </View>
+                ) : null}
+                {postItContent.trim() ? (
+                  <View style={styles.addedChip}>
+                    <Ionicons name="document-text" size={12} color={colors.burgundy} />
+                    <Text style={styles.addedChipText}>Post-it Not</Text>
+                  </View>
+                ) : null}
+              </View>
+            </View>
+          )}
 
           {memoryType === 'polaroid' && (
             <View style={styles.memoryFormBox}>
@@ -1518,5 +1584,40 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     color: '#215C32',
+  },
+  addedSummaryBox: {
+    backgroundColor: '#F6E6E7',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E5B8BE',
+    padding: 10,
+    marginBottom: 10,
+  },
+  addedSummaryTitle: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: colors.burgundyDark,
+    marginBottom: 6,
+  },
+  addedChipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  addedChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FFFDF9',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+  },
+  addedChipText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: colors.burgundyDark,
   },
 });
