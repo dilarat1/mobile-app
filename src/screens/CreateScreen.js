@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -10,6 +10,7 @@ import {
   Alert,
   Image,
   ActivityIndicator,
+  Platform,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
@@ -18,7 +19,13 @@ import { storageService } from '../services/storageService';
 import GinghamHeader from '../components/GinghamHeader';
 import DatePickerField from '../components/DatePickerField';
 import LocationPickerField from '../components/LocationPickerField';
-import { toPersistentImageUri } from '../utils/mediaUtils';
+import CassettePlayer from '../components/CassettePlayer';
+import {
+  toPersistentImageUri,
+  fileToDataUrl,
+  formatAudioSeconds,
+  pickAudioFileWeb,
+} from '../utils/mediaUtils';
 
 export default function CreateScreen({ currentUser, onCapsuleCreated }) {
   const userName = currentUser?.name || 'Kullanıcı';
@@ -74,8 +81,28 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
   const [videoCaption, setVideoCaption] = useState('');
   const [tapeColor, setTapeColor] = useState(colors.washiKraft);
   const [cassetteTitle, setCassetteTitle] = useState('');
+  const [pickedAudioUri, setPickedAudioUri] = useState(null);
+  const [pickedAudioDuration, setPickedAudioDuration] = useState('00:15');
+  const [isRecordingAudio, setIsRecordingAudio] = useState(false);
+  const [recordingSec, setRecordingSec] = useState(0);
+  const mediaRecorderRef = useRef(null);
+  const audioChunksRef = useRef([]);
+  const recordTimerRef = useRef(null);
   const [postItContent, setPostItContent] = useState('');
   const [postItColor, setPostItColor] = useState('#FFF6D1');
+
+  useEffect(() => {
+    return () => {
+      if (recordTimerRef.current) clearInterval(recordTimerRef.current);
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+        try {
+          mediaRecorderRef.current.stop();
+        } catch (e) {
+          // ignore
+        }
+      }
+    };
+  }, []);
 
   // Form hata ve gönderim durumu
   const [formError, setFormError] = useState('');
@@ -120,6 +147,101 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
       }
     } catch (err) {
       Alert.alert('Hata', 'Video seçilirken bir sorun oluştu.');
+    }
+  };
+
+  // Mikrofonla canlı ses kaydet / durdur
+  const handleToggleRecordAudio = async () => {
+    setFormError('');
+    if (isRecordingAudio) {
+      if (recordTimerRef.current) {
+        clearInterval(recordTimerRef.current);
+        recordTimerRef.current = null;
+      }
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+        mediaRecorderRef.current.stop();
+      }
+      setIsRecordingAudio(false);
+      return;
+    }
+
+    if (
+      Platform.OS !== 'web' ||
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices ||
+      !navigator.mediaDevices.getUserMedia
+    ) {
+      setFormError('Cihazında mikrofon erişimi desteklenmiyor.');
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const options =
+        typeof MediaRecorder !== 'undefined' &&
+        MediaRecorder.isTypeSupported &&
+        MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+          ? { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 32000 }
+          : { audioBitsPerSecond: 32000 };
+
+      const recorder = new MediaRecorder(stream, options);
+      audioChunksRef.current = [];
+      let elapsed = 0;
+      setRecordingSec(0);
+
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) {
+          audioChunksRef.current.push(e.data);
+        }
+      };
+
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(audioChunksRef.current, {
+          type: recorder.mimeType || 'audio/webm',
+        });
+        try {
+          const dataUrl = await fileToDataUrl(blob);
+          if (dataUrl) {
+            setPickedAudioUri(dataUrl);
+            setPickedAudioDuration(formatAudioSeconds(Math.max(1, elapsed)));
+          }
+        } catch (err) {
+          setFormError('Ses kaydı işlenirken bir hata oluştu.');
+        }
+      };
+
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setIsRecordingAudio(true);
+
+      recordTimerRef.current = setInterval(() => {
+        elapsed += 1;
+        setRecordingSec(elapsed);
+        if (elapsed >= 60 && recorder.state === 'recording') {
+          clearInterval(recordTimerRef.current);
+          recordTimerRef.current = null;
+          recorder.stop();
+          setIsRecordingAudio(false);
+        }
+      }, 1000);
+    } catch (err) {
+      setFormError(
+        'Mikrofon izni verilmedi. Tarayıcı adres çubuğundan mikrofon iznini aç veya ses dosyası yükle.'
+      );
+    }
+  };
+
+  // Bilgisayardan / cihazdan ses dosyası (.mp3, .m4a, .wav) seçme
+  const handlePickAudioFile = async () => {
+    setFormError('');
+    const picked = await pickAudioFileWeb();
+    if (picked && picked.uri) {
+      setPickedAudioUri(picked.uri);
+      setPickedAudioDuration(picked.duration || '00:30');
+      if (!cassetteTitle.trim() && picked.fileName) {
+        setCassetteTitle(picked.fileName);
+      }
     }
   };
 
@@ -205,6 +327,10 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
     setPickedVideoUri(null);
     setVideoCaption('');
     setCassetteTitle('');
+    setPickedAudioUri(null);
+    setPickedAudioDuration('00:15');
+    setIsRecordingAudio(false);
+    setRecordingSec(0);
     setPostItContent('');
   };
 
@@ -300,14 +426,15 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
         tapeColor: tapeColor,
       });
     }
-    // 3. Ses Kasedi (Doldurulduysa ekle)
-    if (cassetteTitle.trim()) {
+    // 3. Ses Kasedi (Ses kaydedildiyse, dosya seçildiyse veya başlık yazıldıysa ekle)
+    if (pickedAudioUri || cassetteTitle.trim()) {
       initialMemories.push({
         id: `mem_${Date.now()}_aud`,
         type: 'cassette',
-        title: cassetteTitle.trim(),
-        duration: '00:45',
+        title: cassetteTitle.trim() || 'Sesli Anı Kaydı',
+        duration: pickedAudioDuration || '00:15',
         author: userName,
+        audioUri: pickedAudioUri || null,
       });
     }
     // 4. Post-it Notu (Doldurulduysa ekle)
@@ -895,7 +1022,7 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
                 id: 'cassette',
                 label: 'Ses',
                 icon: 'mic-outline',
-                added: !!cassetteTitle.trim(),
+                added: !!(pickedAudioUri || cassetteTitle.trim()),
               },
               {
                 id: 'postit',
@@ -940,6 +1067,7 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
             polaroidCaption.trim() ||
             pickedVideoUri ||
             videoCaption.trim() ||
+            pickedAudioUri ||
             cassetteTitle.trim() ||
             postItContent.trim()) && (
             <View style={styles.addedSummaryBox}>
@@ -961,12 +1089,14 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
                     <Text style={styles.addedChipText}>Kısa Video</Text>
                   </View>
                 )}
-                {cassetteTitle.trim() ? (
+                {(pickedAudioUri || cassetteTitle.trim()) && (
                   <View style={styles.addedChip}>
                     <Ionicons name="mic" size={12} color={colors.burgundy} />
-                    <Text style={styles.addedChipText}>Ses Kaydı</Text>
+                    <Text style={styles.addedChipText}>
+                      Ses Kaydı ({pickedAudioDuration})
+                    </Text>
                   </View>
-                ) : null}
+                )}
                 {postItContent.trim() ? (
                   <View style={styles.addedChip}>
                     <Ionicons name="document-text" size={12} color={colors.burgundy} />
@@ -1072,10 +1202,89 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
 
           {memoryType === 'cassette' && (
             <View style={styles.memoryFormBox}>
-              <Text style={styles.inputLabel}>Kaset Başlığı</Text>
+              <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
+                <TouchableOpacity
+                  style={[
+                    styles.pickPhotoBtn,
+                    { flex: 1, marginBottom: 0 },
+                    isRecordingAudio && {
+                      backgroundColor: colors.burgundy,
+                      borderStyle: 'solid',
+                    },
+                  ]}
+                  onPress={handleToggleRecordAudio}
+                >
+                  <Ionicons
+                    name={isRecordingAudio ? 'stop-circle' : 'mic-outline'}
+                    size={16}
+                    color={isRecordingAudio ? '#FFFFFF' : colors.burgundy}
+                  />
+                  <Text
+                    style={[
+                      styles.pickPhotoBtnText,
+                      isRecordingAudio && { color: '#FFFFFF' },
+                    ]}
+                  >
+                    {isRecordingAudio
+                      ? `Kaydı Bitir (${formatAudioSeconds(recordingSec)})`
+                      : 'Mikrofonla Ses Kaydet'}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.pickPhotoBtn, { flex: 1, marginBottom: 0 }]}
+                  onPress={handlePickAudioFile}
+                  disabled={isRecordingAudio}
+                >
+                  <Ionicons
+                    name="musical-notes-outline"
+                    size={16}
+                    color={colors.burgundy}
+                  />
+                  <Text style={styles.pickPhotoBtnText}>
+                    Ses Dosyası Seç
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {pickedAudioUri && (
+                <View style={{ alignItems: 'center', marginBottom: 10 }}>
+                  <CassettePlayer
+                    title={cassetteTitle.trim() || 'Sesli Anı Kaydı'}
+                    duration={pickedAudioDuration}
+                    author={userName}
+                    audioUri={pickedAudioUri}
+                  />
+                  <TouchableOpacity
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 4,
+                      marginTop: 2,
+                    }}
+                    onPress={() => {
+                      setPickedAudioUri(null);
+                      setPickedAudioDuration('00:15');
+                    }}
+                  >
+                    <Ionicons name="trash-outline" size={14} color={colors.burgundy} />
+                    <Text
+                      style={{
+                        fontSize: 11,
+                        fontWeight: '700',
+                        color: colors.burgundy,
+                      }}
+                    >
+                      Ses Kaydını Kaldır
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              <Text style={styles.inputLabel}>Kaset Başlığı / Etiketi</Text>
               <TextInput
                 style={styles.textInput}
-                placeholder="Ses kaydına bir isim ver..."
+                placeholder="Ses kaydına bir isim ver (örn: Geleceğe Sesli Mesajım)..."
                 placeholderTextColor="#998"
                 value={cassetteTitle}
                 onChangeText={setCassetteTitle}

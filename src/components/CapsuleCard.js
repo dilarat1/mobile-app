@@ -242,6 +242,7 @@ export default function CapsuleCard({
                     title={mem.title}
                     duration={mem.duration}
                     author={mem.author}
+                    audioUri={mem.audioUri}
                   />
                 );
               }

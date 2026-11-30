@@ -1,11 +1,56 @@
-import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import React, { useState, useRef, useEffect } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import { colors } from '../theme/colors';
+import { formatAudioSeconds } from '../utils/mediaUtils';
 
-export default function CassettePlayer({ title, duration, author }) {
+export default function CassettePlayer({ title, duration = '00:15', author, audioUri }) {
   const [isPlaying, setIsPlaying] = useState(false);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const audioRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) {
+        try {
+          audioRef.current.pause();
+        } catch (e) {
+          // ignore
+        }
+        audioRef.current = null;
+      }
+    };
+  }, []);
 
   const togglePlay = () => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && audioUri) {
+      if (isPlaying && audioRef.current) {
+        audioRef.current.pause();
+        setIsPlaying(false);
+        return;
+      }
+
+      if (!audioRef.current) {
+        const audio = new window.Audio(audioUri);
+        audio.ontimeupdate = () => {
+          setElapsedSec(Math.floor(audio.currentTime || 0));
+        };
+        audio.onended = () => {
+          setIsPlaying(false);
+          setElapsedSec(0);
+        };
+        audio.onerror = () => {
+          setIsPlaying(false);
+        };
+        audioRef.current = audio;
+      }
+
+      audioRef.current
+        .play()
+        .then(() => setIsPlaying(true))
+        .catch(() => setIsPlaying(false));
+      return;
+    }
+
     setIsPlaying(!isPlaying);
   };
 
@@ -15,8 +60,10 @@ export default function CassettePlayer({ title, duration, author }) {
       <View style={styles.cassetteBody}>
         {/* Üst Başlık & Yazar Etiketi */}
         <View style={styles.labelSticker}>
-          <Text style={styles.cassetteSide}>SIDE A • 90 MIN</Text>
-          <Text style={styles.titleText} numberOfLines={1}>{title}</Text>
+          <Text style={styles.cassetteSide}>SIDE A • RETRO KASET</Text>
+          <Text style={styles.titleText} numberOfLines={1}>
+            {title || 'Sesli Anı Kaydı'}
+          </Text>
           <Text style={styles.authorText}>Kaydeden: {author}</Text>
         </View>
 
@@ -32,9 +79,13 @@ export default function CassettePlayer({ title, duration, author }) {
           {/* Kaset Manyetik Bandı Çizgisi */}
           <View style={styles.tapeBridge}>
             <Text style={styles.playStateText}>
-              {isPlaying ? '▶ ÇALIYOR...' : '⏸ DURAKLATILDI'}
+              {isPlaying ? '▶ ÇALIYOR...' : '⏸ HAZIR'}
             </Text>
-            <Text style={styles.durationText}>{duration}</Text>
+            <Text style={styles.durationText}>
+              {isPlaying && audioUri
+                ? `${formatAudioSeconds(elapsedSec)} / ${duration}`
+                : duration}
+            </Text>
           </View>
 
           {/* Sağ Makara */}
