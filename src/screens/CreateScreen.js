@@ -9,21 +9,39 @@ import {
   Switch,
   Alert,
   Image,
+  ActivityIndicator,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
+import { storageService } from '../services/storageService';
 import GinghamHeader from '../components/GinghamHeader';
 
 export default function CreateScreen({ currentUser, onCapsuleCreated }) {
   const userName = currentUser?.name || 'Kullanıcı';
-  const userAvatar = currentUser?.avatar || 'https://ui-avatars.com/api/?name=' + encodeURIComponent(userName) + '&background=731C28&color=FAF7F2';
+  const userAvatar =
+    currentUser?.avatar ||
+    'https://ui-avatars.com/api/?name=' +
+      encodeURIComponent(userName) +
+      '&background=731C28&color=FAF7F2';
 
-  // 1. Temel Bilgiler
+  // 0. Hedef / Yayın Yeri Seçimi ('feed' | 'inbox')
+  const [destination, setDestination] = useState('feed');
+
+  // 1. Temel Bilgiler & Gerçek Arkadaş Etiketleme
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [isGroup, setIsGroup] = useState(false);
-  const [friendName, setFriendName] = useState('');
-  const [collaborators, setCollaborators] = useState([userName]);
+  const [friendQuery, setFriendQuery] = useState('');
+  const [isSearchingFriend, setIsSearchingFriend] = useState(false);
+  const [friendError, setFriendError] = useState('');
+  const [taggedUsers, setTaggedUsers] = useState([
+    {
+      id: currentUser?.id || 'self',
+      name: userName,
+      email: currentUser?.email || '',
+    },
+  ]);
 
   // 2. Modüler Kilit State'leri
   const [timeLockEnabled, setTimeLockEnabled] = useState(true);
@@ -47,7 +65,10 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
   const [postItContent, setPostItContent] = useState('');
   const [postItColor, setPostItColor] = useState('#FFF6D1');
 
-  // Galeriden/Bilgisayardan gerçek fotoğraf seçme
+  // Form hata mesajı
+  const [formError, setFormError] = useState('');
+
+  // Galeriden fotoğraf seçme
   const handlePickImage = async () => {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
@@ -65,40 +86,74 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
     }
   };
 
-  // Arkadaş ekleme
-  const handleAddFriend = () => {
-    const trimmed = friendName.trim();
+  // Gerçek hesabı olan arkadaş arama ve etiketleme
+  const handleAddFriend = async () => {
+    setFriendError('');
+    const trimmed = friendQuery.trim();
     if (!trimmed) return;
-    if (collaborators.includes(trimmed)) {
-      Alert.alert('Uyarı', 'Bu kişi zaten ekli!');
-      return;
+
+    setIsSearchingFriend(true);
+    try {
+      const res = await storageService.findRegisteredUser(trimmed);
+      if (!res.found || !res.user) {
+        setFriendError(
+          'Bu bilgiyle kayıtlı bir hesap bulunamadı. Sadece uygulamada hesabı olan kişileri etiketleyebilirsin.'
+        );
+        return;
+      }
+
+      const alreadyTagged = taggedUsers.some(
+        (u) =>
+          (u.id && u.id === res.user.id) ||
+          (u.email && res.user.email && u.email === res.user.email)
+      );
+      if (alreadyTagged) {
+        setFriendError('Bu kişi zaten etiketlendi.');
+        return;
+      }
+
+      setTaggedUsers([
+        ...taggedUsers,
+        {
+          id: res.user.id,
+          name: res.user.name,
+          email: res.user.email,
+        },
+      ]);
+      setFriendQuery('');
+    } finally {
+      setIsSearchingFriend(false);
     }
-    setCollaborators([...collaborators, trimmed]);
-    setFriendName('');
   };
 
-  // Arkadaş silme
-  const handleRemoveFriend = (name) => {
-    if (name === userName) return;
-    setCollaborators(collaborators.filter((c) => c !== name));
+  const handleRemoveFriend = (id) => {
+    if (id === (currentUser?.id || 'self')) return;
+    setTaggedUsers(taggedUsers.filter((u) => u.id !== id));
   };
 
   // Dinamik Kilit Kombinasyonu Etiketi
   const getLockCombinationLabel = () => {
     const list = [];
-    if (timeLockEnabled) list.push('⏳ Zaman');
-    if (locationLockEnabled) list.push('📍 Mekan');
-    if (riddleLockEnabled) list.push('🧩 Şifre');
+    if (timeLockEnabled) list.push('Zaman');
+    if (locationLockEnabled) list.push('Mekan');
+    if (riddleLockEnabled) list.push('Şifre');
     if (list.length === 0) return 'Kilitsiz (Hemen Açık)';
     return list.join(' + ');
   };
 
-  // Formu sıfırla
   const resetForm = () => {
     setTitle('');
     setDescription('');
-    setFriendName('');
-    setCollaborators([userName]);
+    setFriendQuery('');
+    setFriendError('');
+    setFormError('');
+    setTaggedUsers([
+      {
+        id: currentUser?.id || 'self',
+        name: userName,
+        email: currentUser?.email || '',
+      },
+    ]);
     setCustomTimeLabel('');
     setLocationName('');
     setRiddleQuestion('');
@@ -112,18 +167,25 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
 
   // Kapsülü Mühürle & Kaydet
   const handleSealCapsule = () => {
+    setFormError('');
+
     if (!title.trim()) {
-      Alert.alert('Eksik Bilgi', 'Lütfen kapsülüne bir başlık yaz!');
+      setFormError('Lütfen kapsülüne bir başlık yaz.');
+      return;
+    }
+
+    if (destination === 'inbox' && taggedUsers.length < 2 && isGroup) {
+      setFormError('Grup kapsülü için en az bir kayıtlı arkadaşını etiketlemelisin.');
       return;
     }
 
     if (locationLockEnabled && !locationName.trim()) {
-      Alert.alert('Eksik Bilgi', 'Mekan kilidi seçtiysen lütfen açılacağı yeri yaz.');
+      setFormError('Mekan kilidi seçtiysen lütfen açılacağı yeri yaz.');
       return;
     }
 
     if (riddleLockEnabled && (!riddleQuestion.trim() || !riddleAnswer.trim())) {
-      Alert.alert('Eksik Bilgi', 'Şifre kilidi için hem gizli soruyu hem de doğru cevabı girmelisin.');
+      setFormError('Şifre kilidi için hem gizli soruyu hem de doğru cevabı girmelisin.');
       return;
     }
 
@@ -145,14 +207,15 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
       year: 'numeric',
     });
 
-    // İlk anıyı hazırla
     const initialMemories = [];
     if (memoryType === 'polaroid' && (pickedImageUri || polaroidCaption.trim())) {
       initialMemories.push({
         id: `mem_${Date.now()}_1`,
         type: 'polaroid',
-        image: pickedImageUri || 'https://images.unsplash.com/photo-1516589178581-6cd7833ae3b2?w=600',
-        caption: polaroidCaption.trim() || 'Anı karesi ✨',
+        image:
+          pickedImageUri ||
+          'https://images.unsplash.com/photo-1516589178581-6cd7833ae3b2?w=600',
+        caption: polaroidCaption.trim() || 'Anı karesi',
         date: todayStr,
         rotation: '-2deg',
         tapeColor: tapeColor,
@@ -176,21 +239,29 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
       });
     }
 
-    const isInitiallyUnlocked = !timeLockEnabled && !locationLockEnabled && !riddleLockEnabled;
+    const isInitiallyUnlocked =
+      !timeLockEnabled && !locationLockEnabled && !riddleLockEnabled;
+
+    const collaboratorNames = taggedUsers.map((u) => u.name);
+    const collaboratorIds = taggedUsers.map((u) => u.id);
 
     const newCapsule = {
       id: `cap_${Date.now()}`,
       title: title.trim(),
-      description: description.trim() || 'Geleceğe bırakılan özel bir kapsül.',
+      description:
+        description.trim() || 'Geleceğe bırakılan özel bir kapsül.',
       author: {
+        id: currentUser?.id || 'self',
         name: userName,
         avatar: userAvatar,
       },
       createdAt: todayStr,
-      isPublic: true,
-      isGroup: isGroup,
-      collaborators: isGroup ? collaborators : [userName],
-      collaboratorCount: isGroup ? collaborators.length : 1,
+      visibility: destination, // 'feed' | 'inbox'
+      isPublic: destination === 'feed',
+      isGroup: isGroup || taggedUsers.length > 1,
+      collaborators: collaboratorNames,
+      collaboratorIds: collaboratorIds,
+      collaboratorCount: taggedUsers.length,
       lockType: 'custom',
       locks: {
         time: {
@@ -226,7 +297,10 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
       previewCover:
         pickedImageUri ||
         'https://images.unsplash.com/photo-1516589178581-6cd7833ae3b2?w=600',
-      tag: isGroup ? 'Grup Kapsülü • 👥 Ortak' : 'Kişisel Kapsül • 🔒 Özel',
+      tag:
+        destination === 'feed'
+          ? 'Ana Akış Kapsülü'
+          : 'Mesaj Kutusu Kapsülü',
       memories: initialMemories,
     };
 
@@ -234,30 +308,107 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
     if (onCapsuleCreated) {
       onCapsuleCreated(newCapsule);
     }
-
-    Alert.alert(
-      isInitiallyUnlocked ? '✨ Kapsül Paylaşıldı!' : '🎀 Kapsül Mühürlendi!',
-      `"${newCapsule.title}" Akış'a eklendi.`
-    );
   };
 
   return (
     <View style={styles.container}>
       <GinghamHeader
         title="Yeni Kapsül Oluştur"
-        subtitle={`✨ ${userName}, anını mühürle ✨`}
+        subtitle="Anını tasarla, kilidini seç ve mühürle"
       />
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
         {/* Canlı Kilit Kombinasyonu Önizleme Kartı */}
         <View style={styles.previewBanner}>
           <Text style={styles.previewLabel}>MÜHÜR TÜRÜ:</Text>
           <Text style={styles.previewBadge}>{getLockCombinationLabel()}</Text>
         </View>
 
-        {/* 1. BÖLÜM: TEMEL KAPSÜL BİLGİLERİ */}
+        {formError ? (
+          <View style={styles.errorBanner}>
+            <Ionicons name="alert-circle-outline" size={16} color="#8B1E1E" />
+            <Text style={styles.errorText}>{formError}</Text>
+          </View>
+        ) : null}
+
+        {/* 0. BÖLÜM: NEREYE GÖNDERİLSİN? (ANA AKIŞ vs MESAJ KUTUSU) */}
         <View style={styles.cardSection}>
-          <Text style={styles.sectionTitle}>1. Kapsül Bilgileri</Text>
+          <Text style={styles.sectionTitle}>1. Yayın Yeri Seçimi</Text>
+          <Text style={styles.sectionSubtitle}>
+            Bu kapsül Ana Akış'ta mı paylaşılsın, yoksa sadece Mesaj Kutusu'na mı gitsin?
+          </Text>
+
+          <View style={styles.destRow}>
+            <TouchableOpacity
+              style={[
+                styles.destCard,
+                destination === 'feed' && styles.destCardActive,
+              ]}
+              onPress={() => setDestination('feed')}
+              activeOpacity={0.8}
+            >
+              <Ionicons
+                name="globe-outline"
+                size={22}
+                color={destination === 'feed' ? '#FFFFFF' : colors.burgundy}
+              />
+              <Text
+                style={[
+                  styles.destTitle,
+                  destination === 'feed' && styles.destTitleActive,
+                ]}
+              >
+                Ana Akış
+              </Text>
+              <Text
+                style={[
+                  styles.destSub,
+                  destination === 'feed' && styles.destSubActive,
+                ]}
+              >
+                Akışta paylaşılır
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[
+                styles.destCard,
+                destination === 'inbox' && styles.destCardActive,
+              ]}
+              onPress={() => setDestination('inbox')}
+              activeOpacity={0.8}
+            >
+              <Ionicons
+                name="chatbubbles-outline"
+                size={22}
+                color={destination === 'inbox' ? '#FFFFFF' : colors.burgundy}
+              />
+              <Text
+                style={[
+                  styles.destTitle,
+                  destination === 'inbox' && styles.destTitleActive,
+                ]}
+              >
+                Mesaj Kutusu
+              </Text>
+              <Text
+                style={[
+                  styles.destSub,
+                  destination === 'inbox' && styles.destSubActive,
+                ]}
+              >
+                Özel / Grup kutusuna gider
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* 1. BÖLÜM: TEMEL BİLGİLER & KAYITLI ARKADAŞ ETİKETLEME */}
+        <View style={styles.cardSection}>
+          <Text style={styles.sectionTitle}>2. Kapsül Bilgileri & Kişiler</Text>
 
           <Text style={styles.inputLabel}>Kapsül Başlığı *</Text>
           <TextInput
@@ -279,14 +430,12 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
             numberOfLines={3}
           />
 
-          {/* Kapsül Türü Seçimi: Grup vs Tekil */}
+          {/* Arkadaş Etiketleme (Sadece Kayıtlı Hesaplar) */}
           <View style={styles.switchRow}>
             <View style={styles.switchTextCol}>
-              <Text style={styles.switchTitle}>👥 Arkadaş Grubu Kapsülü</Text>
+              <Text style={styles.switchTitle}>Arkadaş Etiketle / Grup Kapsülü</Text>
               <Text style={styles.switchSub}>
-                {isGroup
-                  ? 'Eklediğin arkadaşların da bu kapsüle anı bırakabilir.'
-                  : 'Sadece senin oluşturduğun tekil kapsül.'}
+                Sadece TimeCapsule hesabı olan kayıtlı kişileri etiketleyebilirsin.
               </Text>
             </View>
             <Switch
@@ -297,36 +446,60 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
             />
           </View>
 
-          {/* Arkadaş Ekleme Alanı (Grup Seçildiyse) */}
           {isGroup && (
             <View style={styles.groupAddArea}>
-              <Text style={styles.inputLabel}>Arkadaşlarını Ekle</Text>
+              <Text style={styles.inputLabel}>
+                Kayıtlı Kullanıcı Ara (E-posta, Telefon veya Ad Soyad)
+              </Text>
               <View style={styles.addFriendRow}>
                 <TextInput
                   style={[styles.textInput, styles.friendInput]}
-                  placeholder="Arkadaşının adını yaz..."
+                  placeholder="ornek@mail.com veya 05XX..."
                   placeholderTextColor="#998"
-                  value={friendName}
-                  onChangeText={setFriendName}
+                  autoCapitalize="none"
+                  value={friendQuery}
+                  onChangeText={(t) => {
+                    setFriendQuery(t);
+                    setFriendError('');
+                  }}
                 />
-                <TouchableOpacity style={styles.addFriendBtn} onPress={handleAddFriend}>
-                  <Text style={styles.addFriendBtnText}>＋ Ekle</Text>
+                <TouchableOpacity
+                  style={styles.addFriendBtn}
+                  onPress={handleAddFriend}
+                  disabled={isSearchingFriend}
+                >
+                  {isSearchingFriend ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.addFriendBtnText}>Etiketle</Text>
+                  )}
                 </TouchableOpacity>
               </View>
 
+              {friendError ? (
+                <Text style={styles.friendErrorText}>{friendError}</Text>
+              ) : null}
+
               <View style={styles.friendChipsWrap}>
-                {collaborators.map((c) => (
-                  <View key={c} style={styles.friendChip}>
-                    <Text style={styles.friendChipText}>
-                      {c === userName ? `${c} (Sen)` : c}
-                    </Text>
-                    {c !== userName && (
-                      <TouchableOpacity onPress={() => handleRemoveFriend(c)}>
-                        <Text style={styles.removeChipText}>✕</Text>
-                      </TouchableOpacity>
-                    )}
-                  </View>
-                ))}
+                {taggedUsers.map((u) => {
+                  const isSelf = u.id === (currentUser?.id || 'self');
+                  return (
+                    <View key={u.id} style={styles.friendChip}>
+                      <Text style={styles.friendChipText}>
+                        {isSelf ? `${u.name} (Sen)` : u.name}
+                      </Text>
+                      {!isSelf && (
+                        <TouchableOpacity onPress={() => handleRemoveFriend(u.id)}>
+                          <Ionicons
+                            name="close-circle"
+                            size={15}
+                            color={colors.burgundy}
+                          />
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  );
+                })}
               </View>
             </View>
           )}
@@ -334,7 +507,7 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
 
         {/* 2. BÖLÜM: MODÜLER KİLİT ŞARTLARI */}
         <View style={styles.cardSection}>
-          <Text style={styles.sectionTitle}>2. Kilit Seçenekleri</Text>
+          <Text style={styles.sectionTitle}>3. Kilit Seçenekleri</Text>
           <Text style={styles.sectionSubtitle}>
             İstediğin kilitleri açıp kapatabilir, hepsini bir arada kullanabilirsin.
           </Text>
@@ -343,7 +516,7 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
           <View style={styles.lockBox}>
             <View style={styles.lockHeaderRow}>
               <View style={styles.lockTitleRow}>
-                <Text style={styles.lockIcon}>⏳</Text>
+                <Ionicons name="hourglass-outline" size={18} color={colors.burgundy} />
                 <Text style={styles.lockTitle}>Zaman Kilidi</Text>
               </View>
               <Switch
@@ -401,7 +574,7 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
           <View style={styles.lockBox}>
             <View style={styles.lockHeaderRow}>
               <View style={styles.lockTitleRow}>
-                <Text style={styles.lockIcon}>📍</Text>
+                <Ionicons name="location-outline" size={18} color={colors.burgundy} />
                 <Text style={styles.lockTitle}>Mekan Kilidi</Text>
               </View>
               <Switch
@@ -430,7 +603,7 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
           <View style={styles.lockBox}>
             <View style={styles.lockHeaderRow}>
               <View style={styles.lockTitleRow}>
-                <Text style={styles.lockIcon}>🧩</Text>
+                <Ionicons name="key-outline" size={18} color={colors.burgundy} />
                 <Text style={styles.lockTitle}>Şifre / Gizli Soru Kilidi</Text>
               </View>
               <Switch
@@ -475,44 +648,50 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
           </View>
         </View>
 
-        {/* 3. BÖLÜM: İLK SCRAPBOOK ANISINI EKLE */}
+        {/* 3. BÖLÜM: ANIYI EKLE */}
         <View style={styles.cardSection}>
-          <Text style={styles.sectionTitle}>3. Anı Ekle</Text>
+          <Text style={styles.sectionTitle}>4. İçerik / Anı Ekle</Text>
           <Text style={styles.sectionSubtitle}>
             Kapsülünün içine koyacağın ilk parçayı hazırla:
           </Text>
 
           <View style={styles.memoryTypeRow}>
             {[
-              { id: 'polaroid', label: '📸 Polaroid' },
-              { id: 'cassette', label: '🎙️ Ses Kasedi' },
-              { id: 'postit', label: '📌 Post-it Not' },
-            ].map((m) => (
-              <TouchableOpacity
-                key={m.id}
-                style={[
-                  styles.memoryTypeBtn,
-                  memoryType === m.id && styles.memoryTypeBtnActive,
-                ]}
-                onPress={() => setMemoryType(m.id)}
-              >
-                <Text
-                  style={[
-                    styles.memoryTypeBtnText,
-                    memoryType === m.id && styles.memoryTypeBtnTextActive,
-                  ]}
+              { id: 'polaroid', label: 'Polaroid', icon: 'camera-outline' },
+              { id: 'cassette', label: 'Ses Kasedi', icon: 'mic-outline' },
+              { id: 'postit', label: 'Post-it Not', icon: 'document-text-outline' },
+            ].map((m) => {
+              const active = memoryType === m.id;
+              return (
+                <TouchableOpacity
+                  key={m.id}
+                  style={[styles.memoryTypeBtn, active && styles.memoryTypeBtnActive]}
+                  onPress={() => setMemoryType(m.id)}
                 >
-                  {m.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
+                  <Ionicons
+                    name={m.icon}
+                    size={14}
+                    color={active ? '#FFFFFF' : colors.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.memoryTypeBtnText,
+                      active && styles.memoryTypeBtnTextActive,
+                    ]}
+                  >
+                    {m.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
 
           {memoryType === 'polaroid' && (
             <View style={styles.memoryFormBox}>
               <TouchableOpacity style={styles.pickPhotoBtn} onPress={handlePickImage}>
+                <Ionicons name="image-outline" size={16} color={colors.burgundy} />
                 <Text style={styles.pickPhotoBtnText}>
-                  {pickedImageUri ? '📷 Fotoğrafı Değiştir' : '📷 Galeriden Fotoğraf Seç'}
+                  {pickedImageUri ? 'Fotoğrafı Değiştir' : 'Galeriden Fotoğraf Seç'}
                 </Text>
               </TouchableOpacity>
 
@@ -606,10 +785,17 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
         </View>
 
         {/* 4. MÜHÜRLE BUTONU */}
-        <TouchableOpacity style={styles.sealButton} onPress={handleSealCapsule} activeOpacity={0.85}>
-          <Text style={styles.sealButtonStar}>✦</Text>
-          <Text style={styles.sealButtonText}>Kapsülü Mühürle & Oluştur 🎀</Text>
-          <Text style={styles.sealButtonStar}>✦</Text>
+        <TouchableOpacity
+          style={styles.sealButton}
+          onPress={handleSealCapsule}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="lock-closed" size={16} color={colors.goldStar} />
+          <Text style={styles.sealButtonText}>
+            {destination === 'feed'
+              ? 'Mühürle ve Ana Akışta Paylaş'
+              : 'Mühürle ve Mesaj Kutusuna Gönder'}
+          </Text>
         </TouchableOpacity>
 
         <View style={{ height: 40 }} />
@@ -653,6 +839,23 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 8,
   },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FDECEC',
+    borderWidth: 1,
+    borderColor: '#E5A3A3',
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 12,
+  },
+  errorText: {
+    flex: 1,
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#8B1E1E',
+  },
   cardSection: {
     backgroundColor: colors.cardBg,
     borderRadius: 14,
@@ -676,6 +879,42 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: colors.textSecondary,
     marginBottom: 12,
+  },
+  destRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  destCard: {
+    flex: 1,
+    backgroundColor: colors.parchment,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: colors.cardBorder,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+  },
+  destCardActive: {
+    backgroundColor: colors.burgundy,
+    borderColor: colors.burgundyDark,
+  },
+  destTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: colors.burgundyDark,
+    marginTop: 6,
+  },
+  destTitleActive: {
+    color: '#FFFFFF',
+  },
+  destSub: {
+    fontSize: 10,
+    color: colors.textSecondary,
+    marginTop: 2,
+    textAlign: 'center',
+  },
+  destSubActive: {
+    color: '#F5E6E8',
   },
   inputLabel: {
     fontSize: 11,
@@ -741,11 +980,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     justifyContent: 'center',
     alignItems: 'center',
+    minWidth: 74,
   },
   addFriendBtnText: {
     color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
+  },
+  friendErrorText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#8B1E1E',
+    marginTop: 6,
   },
   friendChipsWrap: {
     flexDirection: 'row',
@@ -756,9 +1002,10 @@ const styles = StyleSheet.create({
   friendChip: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 6,
     backgroundColor: '#EBE2D4',
     paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingVertical: 5,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: colors.cardBorder,
@@ -767,12 +1014,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
     color: colors.textPrimary,
-    marginRight: 6,
-  },
-  removeChipText: {
-    fontSize: 12,
-    color: colors.burgundy,
-    fontWeight: '800',
   },
   lockBox: {
     backgroundColor: colors.parchment,
@@ -790,10 +1031,7 @@ const styles = StyleSheet.create({
   lockTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  lockIcon: {
-    fontSize: 18,
-    marginRight: 8,
+    gap: 8,
   },
   lockTitle: {
     fontSize: 13,
@@ -844,8 +1082,11 @@ const styles = StyleSheet.create({
   },
   memoryTypeBtn: {
     flex: 1,
+    flexDirection: 'row',
+    gap: 5,
     paddingVertical: 8,
     alignItems: 'center',
+    justifyContent: 'center',
     borderRadius: 10,
     backgroundColor: colors.parchment,
     borderWidth: 1,
@@ -867,6 +1108,8 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   pickPhotoBtn: {
+    flexDirection: 'row',
+    gap: 6,
     backgroundColor: colors.parchment,
     borderWidth: 1.5,
     borderStyle: 'dashed',
@@ -874,6 +1117,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingVertical: 12,
     alignItems: 'center',
+    justifyContent: 'center',
     marginBottom: 8,
   },
   pickPhotoBtnText: {
@@ -922,7 +1166,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 10,
+    gap: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.2,
@@ -930,15 +1174,10 @@ const styles = StyleSheet.create({
     elevation: 5,
     marginTop: 8,
   },
-  sealButtonStar: {
-    color: colors.goldStar,
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
   sealButtonText: {
     color: '#FFFFFF',
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '800',
-    letterSpacing: 0.5,
+    letterSpacing: 0.3,
   },
 });

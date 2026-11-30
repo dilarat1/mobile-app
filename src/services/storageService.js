@@ -90,6 +90,44 @@ export const storageService = {
     return { exists: false };
   },
 
+  // Gerçek kayıtlı kullanıcı ara (E-posta, Telefon veya Ad Soyad ile - hesabı olmayan etiketlenemez)
+  async findRegisteredUser(queryText) {
+    const raw = (queryText || '').trim();
+    if (!raw) return { found: false };
+
+    const normText = raw.toLowerCase();
+    const normPhone = normalizePhone(raw);
+
+    if (isFirebaseConfigured && db) {
+      try {
+        const usersSnap = await getDocs(collection(db, 'users'));
+        const allUsers = usersSnap.docs.map((d) => d.data());
+        const match = allUsers.find(
+          (u) =>
+            (u.email && u.email.toLowerCase() === normText) ||
+            (normPhone && u.phone && u.phone === normPhone) ||
+            (u.name && u.name.toLowerCase() === normText)
+        );
+        if (match) {
+          return { found: true, user: match };
+        }
+        return { found: false };
+      } catch (err) {
+        console.warn('Firestore findRegisteredUser error:', err.code || err.message);
+        return { found: false };
+      }
+    }
+
+    const localUsers = await this.getRegisteredUsers();
+    const localMatch = localUsers.find(
+      (u) =>
+        (u.email && u.email.toLowerCase() === normText) ||
+        (normPhone && u.phone && u.phone === normPhone) ||
+        (u.name && u.name.toLowerCase() === normText)
+    );
+    return localMatch ? { found: true, user: localMatch } : { found: false };
+  },
+
   // Birleşik Kayıt: Firebase varsa gerçek doğrulama e-postası gönderir!
   async registerUser({ fullName, email, phone, password }) {
     const normEmail = email.trim().toLowerCase();

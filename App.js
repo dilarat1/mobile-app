@@ -60,7 +60,7 @@ export default function App() {
   const handleCapsuleCreated = async (newCapsule) => {
     const updated = await storageService.addCapsule(newCapsule, capsulesList);
     setCapsulesList(updated);
-    setCurrentTab('feed');
+    setCurrentTab(newCapsule.visibility === 'inbox' ? 'inbox' : 'feed');
   };
 
   // Kapsül mührü açıldığında
@@ -108,7 +108,7 @@ export default function App() {
     return wrapForWeb(
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={colors.burgundy} />
-        <Text style={styles.loadingText}>✨ TimeCapsule Yükleniyor... ✨</Text>
+        <Text style={styles.loadingText}>TimeCapsule Yükleniyor...</Text>
       </View>
     );
   }
@@ -132,10 +132,8 @@ export default function App() {
         {/* 1. SEKME: AKIŞ */}
         {currentTab === 'feed' && (
           <FeedScreen
-            capsules={capsulesList}
-            currentUser={currentUser}
+            capsules={capsulesList.filter((c) => c.visibility !== 'inbox')}
             onNavigateToCreate={() => setCurrentTab('create')}
-            onNavigateToProfile={() => setCurrentTab('profile')}
             onSelectCapsule={(cap) => setSelectedCapsule(cap)}
           />
         )}
@@ -168,7 +166,7 @@ export default function App() {
         {/* 4. SEKME: KUTUM (Özel & Grup Kapsülleri) */}
         {currentTab === 'inbox' && (
           <InboxScreen
-            capsules={capsulesList}
+            capsules={capsulesList.filter((c) => c.visibility === 'inbox' || c.isGroup)}
             currentUser={currentUser}
             onSelectCapsule={(cap) => setSelectedCapsule(cap)}
             onLogout={handleLogout}
