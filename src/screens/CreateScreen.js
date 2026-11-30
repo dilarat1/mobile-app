@@ -17,6 +17,7 @@ import { colors } from '../theme/colors';
 import { storageService } from '../services/storageService';
 import GinghamHeader from '../components/GinghamHeader';
 import DatePickerField from '../components/DatePickerField';
+import LocationPickerField from '../components/LocationPickerField';
 
 export default function CreateScreen({ currentUser, onCapsuleCreated }) {
   const userName = currentUser?.name || 'Kullanıcı';
@@ -52,7 +53,7 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
   );
 
   const [locationLockEnabled, setLocationLockEnabled] = useState(false);
-  const [locationName, setLocationName] = useState('');
+  const [selectedLocationObj, setSelectedLocationObj] = useState(null);
 
   const [riddleLockEnabled, setRiddleLockEnabled] = useState(false);
   const [riddleQuestion, setRiddleQuestion] = useState('');
@@ -159,7 +160,7 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
     ]);
     setSelectedTimePreset('1hafta');
     setSelectedDateObj(new Date(Date.now() + 7 * 86400000));
-    setLocationName('');
+    setSelectedLocationObj(null);
     setRiddleQuestion('');
     setRiddleAnswer('');
     setRiddleHint('');
@@ -183,8 +184,8 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
       return;
     }
 
-    if (locationLockEnabled && !locationName.trim()) {
-      setFormError('Mekan kilidi seçtiysen lütfen açılacağı yeri yaz.');
+    if (locationLockEnabled && !selectedLocationObj) {
+      setFormError('Mekan kilidi seçtiysen haritadan veya GPS ile bir konum seç.');
       return;
     }
 
@@ -280,7 +281,11 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
         },
         location: {
           enabled: locationLockEnabled,
-          name: locationName.trim(),
+          name: selectedLocationObj?.name || '',
+          fullAddress: selectedLocationObj?.fullAddress || '',
+          latitude: selectedLocationObj?.latitude || null,
+          longitude: selectedLocationObj?.longitude || null,
+          radiusMeters: selectedLocationObj?.radiusMeters || 100,
           distanceMeters: 0,
           isNearby: false,
         },
@@ -602,13 +607,10 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
 
             {locationLockEnabled && (
               <View style={styles.lockDetails}>
-                <Text style={styles.inputLabel}>Açılacağı Mekan / Konum *</Text>
-                <TextInput
-                  style={styles.textInput}
-                  placeholder="Örn: Moda Sahil, Okul Bahçesi..."
-                  placeholderTextColor="#998"
-                  value={locationName}
-                  onChangeText={setLocationName}
+                <Text style={styles.inputLabel}>Açılacağı Mekanı Ara veya GPS ile Seç *</Text>
+                <LocationPickerField
+                  selectedLocation={selectedLocationObj}
+                  onSelectLocation={setSelectedLocationObj}
                 />
               </View>
             )}
