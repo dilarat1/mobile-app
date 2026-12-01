@@ -33,6 +33,9 @@ const REGISTERED_USERS_KEY = '@timecapsule_users_db_v3';
 export const normalizePhone = (phone) => {
   if (!phone) return '';
   let digits = phone.replace(/\D/g, '');
+  if (digits.startsWith('0090') && digits.length === 14) {
+    digits = digits.slice(4);
+  }
   if (digits.startsWith('90') && digits.length === 12) {
     digits = digits.slice(2);
   }
@@ -252,12 +255,27 @@ export const storageService = {
       try {
         let targetEmail = normEmail;
         if (!isEmail) {
+          if (!normPhone || normPhone.length < 10) {
+            return { ok: false, error: 'Lütfen geçerli bir telefon numarası gir (örn: 05XX XXX XX XX).' };
+          }
           const usersRef = collection(db, 'users');
           const snap = await getDocs(query(usersRef, where('phone', '==', normPhone)));
-          if (snap.empty) {
-            return { ok: false, error: 'Bu telefon numarasıyla kayıtlı hesap bulunamadı.' };
+          if (!snap.empty) {
+            targetEmail = snap.docs[0].data().email;
+          } else {
+            // Yerel önbellekte eşleşmiş telefon varsa kontrol et
+            const localUsers = await this.getRegisteredUsers();
+            const localMatch = localUsers.find((u) => u.phone === normPhone && u.email);
+            if (localMatch) {
+              targetEmail = localMatch.email;
+            } else {
+              return {
+                ok: false,
+                error:
+                  'Bu telefon numarası henüz bir hesaba eşlenmemiş. E-postanla giriş yapıp Profil sekmesinden telefon numaranı hesabına bağlayabilirsin.',
+              };
+            }
           }
-          targetEmail = snap.docs[0].data().email;
         }
 
         const cred = await signInWithEmailAndPassword(auth, targetEmail, password);
@@ -272,16 +290,25 @@ export const storageService = {
 
         let userData = {
           id: cred.user.uid,
-          name: targetEmail.split('@')[0],
+          name: cred.user.displayName || targetEmail.split('@')[0],
           email: targetEmail,
+          phone: '',
+          phoneDisplay: '',
           avatar:
             'https://ui-avatars.com/api/?name=' +
-            encodeURIComponent(targetEmail.split('@')[0]) +
+            encodeURIComponent(cred.user.displayName || targetEmail.split('@')[0]) +
             '&background=731C28&color=FAF7F2',
+          createdAt: new Date().toISOString(),
         };
         try {
-          const userDoc = await getDoc(doc(db, 'users', cred.user.uid));
-          if (userDoc.exists()) userData = userDoc.data();
+          const userRef = doc(db, 'users', cred.user.uid);
+          const userDoc = await getDoc(userRef);
+          if (userDoc.exists()) {
+            userData = { ...userData, ...userDoc.data(), id: cred.user.uid, email: targetEmail };
+          } else {
+            // Firestore önceden kapalıyken oluşturulan hesabın kullanıcı kaydını şimdi oluştur
+            await setDoc(userRef, userData, { merge: true });
+          }
         } catch (fsErr) {
           console.warn('Firestore login user read warning:', fsErr.code || fsErr.message);
         }
@@ -401,9 +428,18 @@ export const storageService = {
     const normEmail = raw.toLowerCase();
     const normPhone = normalizePhone(raw);
 
-    if (isFirebaseConfigured && auth && isEmail) {
+    if (isFirebaseConfigured && auth && db) {
       try {
-        await sendPasswordResetEmail(auth, normEmail);
+        let targetEmail = normEmail;
+        if (!isEmail) {
+          const usersRef = collection(db, 'users');
+          const snap = await getDocs(query(usersRef, where('phone', '==', normPhone)));
+          if (snap.empty) {
+            return { ok: false, error: 'Bu telefon numarasına bağlı bir hesap bulunamadı.' };
+          }
+          targetEmail = snap.docs[0].data().email;
+        }
+        await sendPasswordResetEmail(auth, targetEmail);
         return { ok: true, firebaseEmailSent: true };
       } catch (err) {
         return { ok: false, error: err.message };
@@ -428,11 +464,110 @@ export const storageService = {
     return { ok: true };
   },
 
+  // Mevcut e-posta hesabına telefon numarası eşle / güncelle (Tek hesapta mail + telefon birleştirme)
+  async linkPhoneToAccount(currentUser, rawPhone) {
+    if (!currentUser || !currentUser.id) {
+      return { ok: false, error: 'Aktif kullanıcı oturumu bulunamadı.' };
+    }
+
+    const normPhone = normalizePhone(rawPhone);
+    if (!normPhone || normPhone.length < 10) {
+      return {
+        ok: false,
+        error: 'Lütfen başında 0 olacak veya 10 haneli olacak şekilde geçerli bir telefon numarası gir (örn: 05XX XXX XX XX).',
+      };
+    }
+
+    const normEmail = (currentUser.email || auth?.currentUser?.email || '').trim().toLowerCase();
+    const uid = auth?.currentUser?.uid || currentUser.id;
+
+    if (isFirebaseConfigured && db) {
+      try {
+        // Başka bir hesaba bu telefon numarası zaten bağlı mı kontrol et
+        const usersRef = collection(db, 'users');
+        const phoneSnap = await getDocs(query(usersRef, where('phone', '==', normPhone)));
+        const conflict = phoneSnap.docs.find((d) => d.id !== uid);
+        if (conflict) {
+          return {
+            ok: false,
+            error: 'Bu telefon numarası zaten başka bir hesaba bağlı.',
+          };
+        }
+
+        const updatedUser = {
+          ...currentUser,
+          id: uid,
+          email: normEmail,
+          phone: normPhone,
+          phoneDisplay: rawPhone.trim(),
+          updatedAt: new Date().toISOString(),
+        };
+
+        await setDoc(doc(db, 'users', uid), updatedUser, { merge: true });
+        await AsyncStorage.setItem(USER_PROFILE_KEY, JSON.stringify(updatedUser));
+
+        // Yerel fallback listesini de güncelle
+        const localUsers = await this.getRegisteredUsers();
+        const filtered = localUsers.filter((u) => u.id !== uid && u.email !== normEmail);
+        await AsyncStorage.setItem(
+          REGISTERED_USERS_KEY,
+          JSON.stringify([...filtered, updatedUser])
+        );
+
+        return { ok: true, user: updatedUser };
+      } catch (err) {
+        console.warn('Firestore linkPhoneToAccount error:', err.code || err.message);
+        return {
+          ok: false,
+          error: 'Telefon numarası veritabanına kaydedilemedi: ' + (err.message || ''),
+        };
+      }
+    }
+
+    // Yerel (Firebase yoksa)
+    const users = await this.getRegisteredUsers();
+    const conflict = users.find((u) => u.phone === normPhone && u.id !== currentUser.id);
+    if (conflict) {
+      return { ok: false, error: 'Bu telefon numarası zaten başka bir hesaba bağlı.' };
+    }
+
+    const updatedUser = {
+      ...currentUser,
+      phone: normPhone,
+      phoneDisplay: rawPhone.trim(),
+    };
+    const nextUsers = users.some((u) => u.id === currentUser.id)
+      ? users.map((u) => (u.id === currentUser.id ? updatedUser : u))
+      : [...users, updatedUser];
+
+    await AsyncStorage.setItem(REGISTERED_USERS_KEY, JSON.stringify(nextUsers));
+    await AsyncStorage.setItem(USER_PROFILE_KEY, JSON.stringify(updatedUser));
+    return { ok: true, user: updatedUser };
+  },
+
   // Aktif oturumu yükle
   async loadUserProfile() {
     try {
       const stored = await AsyncStorage.getItem(USER_PROFILE_KEY);
-      return stored ? JSON.parse(stored) : null;
+      if (!stored) return null;
+      const parsed = JSON.parse(stored);
+      // Firestore'dan en güncel telefon/profil bilgisini senkronize et
+      if (isFirebaseConfigured && db && parsed?.id) {
+        try {
+          const userDoc = await Promise.race([
+            getDoc(doc(db, 'users', parsed.id)),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 1500)),
+          ]);
+          if (userDoc && userDoc.exists()) {
+            const merged = { ...parsed, ...userDoc.data() };
+            await AsyncStorage.setItem(USER_PROFILE_KEY, JSON.stringify(merged));
+            return merged;
+          }
+        } catch (e) {
+          // ignore network timeout, return local profile
+        }
+      }
+      return parsed;
     } catch (e) {
       return null;
     }

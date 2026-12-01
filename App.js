@@ -16,6 +16,7 @@ import AuthScreen from './src/screens/AuthScreen';
 import FeedScreen from './src/screens/FeedScreen';
 import CreateScreen from './src/screens/CreateScreen';
 import InboxScreen from './src/screens/InboxScreen';
+import ProfileScreen from './src/screens/ProfileScreen';
 import CapsuleDetailModal from './src/screens/CapsuleDetailModal';
 import GinghamHeader from './src/components/GinghamHeader';
 
@@ -221,22 +222,12 @@ function MainApp() {
 
         {/* 5. SEKME: PROFİL */}
         {currentTab === 'profile' && (
-          <View style={styles.contentArea}>
-            <GinghamHeader
-              title="Profilim"
-              subtitle="Kapsül Arşivin & Hesap Ayarları"
-            />
-            <View style={styles.placeholderBox}>
-              <Ionicons name="person-circle-outline" size={48} color={colors.burgundy} />
-              <Text style={styles.placeholderTitle}>{currentUser?.name}</Text>
-              <Text style={styles.placeholderDesc}>
-                Ana ekranı tamamladıktan sonra profil ekranını birlikte tasarlayacağız.
-              </Text>
-              <TouchableOpacity style={styles.placeholderLogoutBtn} onPress={handleLogout}>
-                <Text style={styles.placeholderLogoutText}>Çıkış Yap</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
+          <ProfileScreen
+            currentUser={currentUser}
+            capsules={capsulesList}
+            onUserUpdated={(updatedUser) => setCurrentUser(updatedUser)}
+            onLogout={handleLogout}
+          />
         )}
       </View>
 
