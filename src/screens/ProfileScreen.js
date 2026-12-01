@@ -56,7 +56,7 @@ export default function ProfileScreen({
       setIsEditingPhone(false);
       setFeedback({
         type: 'success',
-        text: 'Telefon numaran hesabınla eşlendi. Artık hem e-postanla hem telefon numaranla giriş yapabilirsin.',
+        text: 'Telefon numaran doğrulandı ve hesabına kaydedildi. Artık hem e-postanla hem telefon numaranla giriş yapabilirsin.',
       });
     } finally {
       setIsSaving(false);
@@ -108,14 +108,14 @@ export default function ProfileScreen({
           </View>
         </View>
 
-        {/* Hesap Eşleştirme Kartı (E-posta + Telefon Numarası) */}
+        {/* Hesap Doğrulama Kartı (E-posta & Telefon Numarası) */}
         <View style={styles.sectionCard}>
           <View style={styles.sectionHeader}>
-            <Ionicons name="link-outline" size={18} color={colors.burgundy} />
-            <Text style={styles.sectionTitle}>Hesap Eşleştirme (Mail & Telefon)</Text>
+            <Ionicons name="shield-checkmark-outline" size={18} color={colors.burgundy} />
+            <Text style={styles.sectionTitle}>Hesap Doğrulama (Mail & Telefon)</Text>
           </View>
           <Text style={styles.sectionSub}>
-            E-posta adresin ve telefon numaran tek bir hesapta birleştirildiğinde ikisiyle de giriş yapabilir, arkadaşların seni numaranla bulabilir.
+            E-posta adresin ve telefon numaran doğrulandığında ikisiyle de giriş yapabilir, arkadaşların seni numaranla bulabilir.
           </Text>
 
           {/* E-posta satırı */}
@@ -129,7 +129,7 @@ export default function ProfileScreen({
             </View>
             <View style={styles.badgeSuccess}>
               <Ionicons name="checkmark-circle" size={13} color="#215C32" />
-              <Text style={styles.badgeSuccessText}>Bağlı</Text>
+              <Text style={styles.badgeSuccessText}>Doğrulandı</Text>
             </View>
           </View>
 
@@ -140,7 +140,7 @@ export default function ProfileScreen({
               <View style={{ flex: 1 }}>
                 <Text style={styles.infoLabel}>Telefon Numarası</Text>
                 <Text style={styles.infoValue}>
-                  {currentUser?.phoneDisplay || currentUser?.phone || 'Henüz eşlenmedi'}
+                  {currentUser?.phoneDisplay || currentUser?.phone || 'Henüz doğrulanmadı'}
                 </Text>
               </View>
             </View>
@@ -159,12 +159,12 @@ export default function ProfileScreen({
             ) : (
               <View style={styles.badgeWarn}>
                 <Ionicons name="alert-circle" size={13} color={colors.burgundy} />
-                <Text style={styles.badgeWarnText}>Eksik</Text>
+                <Text style={styles.badgeWarnText}>Doğrulanmadı</Text>
               </View>
             )}
           </View>
 
-          {/* Telefon Eşleme Formu */}
+          {/* Telefon Doğrulama Formu */}
           {isEditingPhone && (
             <View style={styles.phoneForm}>
               <Text style={styles.inputLabel}>Telefon Numaran</Text>
@@ -186,9 +186,9 @@ export default function ProfileScreen({
                   <ActivityIndicator size="small" color="#FFFFFF" />
                 ) : (
                   <>
-                    <Ionicons name="checkmark-done-outline" size={16} color="#FFFFFF" />
+                    <Ionicons name="shield-checkmark-outline" size={16} color="#FFFFFF" />
                     <Text style={styles.savePhoneBtnText}>
-                      {currentUser?.phone ? 'Numarayı Güncelle' : 'Telefonu Hesabımla Eşle'}
+                      {currentUser?.phone ? 'Numarayı Güncelle' : 'Telefon Numarasını Doğrula'}
                     </Text>
                   </>
                 )}

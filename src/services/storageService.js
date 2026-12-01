@@ -272,7 +272,7 @@ export const storageService = {
               return {
                 ok: false,
                 error:
-                  'Bu telefon numarası henüz bir hesaba eşlenmemiş. E-postanla giriş yapıp Profil sekmesinden telefon numaranı hesabına bağlayabilirsin.',
+                  'Bu telefon numarası henüz doğrulanmamış. E-postanla giriş yapıp Profil sekmesinden telefon numaranı doğrulayabilirsin.',
               };
             }
           }
