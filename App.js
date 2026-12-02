@@ -66,10 +66,11 @@ function MainApp() {
   const [currentTab, setCurrentTab] = useState('feed'); // 'feed', 'create', 'inbox'
   const [capsulesList, setCapsulesList] = useState([]);
   const [currentUser, setCurrentUser] = useState(null);
+  const [firebaseAuthUid, setFirebaseAuthUid] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedCapsule, setSelectedCapsule] = useState(null);
 
-  // Uygulama açılışında kullanıcı profilini ve gerçek kapsülleri yükle
+  // 1. Uygulama açılışında oturum ve yerel önbelleği yükle + Firebase Auth oturumunu dinle
   useEffect(() => {
     async function initStorage() {
       try {
@@ -86,11 +87,46 @@ function MainApp() {
       }
     }
     initStorage();
-    const unsubscribe = storageService.subscribeToCapsules((liveList) => {
-      setCapsulesList(liveList);
+
+    const unsubAuth = storageService.subscribeToAuthState((fbUser) => {
+      setFirebaseAuthUid(fbUser ? fbUser.uid : null);
     });
-    return () => unsubscribe();
+    return () => unsubAuth();
   }, []);
+
+  // 2. Kullanıcı giriş yaptığında veya Firebase oturumu hazır olduğunda Firestore ile canlı senkronize ol
+  useEffect(() => {
+    const activeUid = firebaseAuthUid || currentUser?.id;
+    if (!activeUid) return;
+
+    let isMounted = true;
+
+    async function syncAndFetch() {
+      // Yerelde kalmış kapsülleri (örn: webde kurallar öncesi kaydedilenler) buluta aktar
+      await storageService.syncLocalCapsulesToFirestore();
+      const latestCapsules = await storageService.loadCapsules();
+      if (isMounted && latestCapsules) {
+        setCapsulesList(latestCapsules);
+      }
+    }
+    syncAndFetch();
+
+    const unsubCapsules = storageService.subscribeToCapsules((liveList) => {
+      if (isMounted) setCapsulesList(liveList);
+    });
+
+    const unsubUser = storageService.subscribeToUserProfile(activeUid, (liveUser) => {
+      if (isMounted && liveUser) {
+        setCurrentUser((prev) => ({ ...(prev || {}), ...liveUser }));
+      }
+    });
+
+    return () => {
+      isMounted = false;
+      unsubCapsules();
+      unsubUser();
+    };
+  }, [currentUser?.id, firebaseAuthUid]);
 
   // Oturumu kapat
   const handleLogout = async () => {

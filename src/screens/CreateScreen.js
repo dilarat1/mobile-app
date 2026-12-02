@@ -13,6 +13,12 @@ import {
   Platform,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import {
+  useAudioRecorder,
+  RecordingPresets,
+  requestRecordingPermissionsAsync,
+  setAudioModeAsync,
+} from 'expo-audio';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { storageService } from '../services/storageService';
@@ -24,9 +30,11 @@ import {
   toPersistentImageUri,
   fileToDataUrl,
   formatAudioSeconds,
-  pickAudioFileWeb,
+  pickAudioFile,
+  nativeAudioFileToDataUrl,
   parseMusicLink,
   searchSongsCatalog,
+  resolveMusicLinkDetails,
 } from '../utils/mediaUtils';
 
 export default function CreateScreen({ currentUser, onCapsuleCreated }) {
@@ -95,6 +103,8 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
   const mediaRecorderRef = useRef(null);
   const audioChunksRef = useRef([]);
   const recordTimerRef = useRef(null);
+  const recordingSecRef = useRef(0);
+  const nativeRecorder = useAudioRecorder(RecordingPresets.LOW_QUALITY);
   const [postItContent, setPostItContent] = useState('');
   const [postItColor, setPostItColor] = useState('#FFF6D1');
 
@@ -122,7 +132,7 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
         mediaTypes: ['images'],
         allowsMultipleSelection: true,
         base64: true,
-        quality: 0.5,
+        quality: Platform.OS === 'web' ? 0.5 : 0.35,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
@@ -157,28 +167,101 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
     }
   };
 
-  // Mikrofonla canlı ses kaydet / durdur
+  // Mikrofonla canlı ses kaydet / durdur (Hem Web hem iOS/Android uyumlu)
   const handleToggleRecordAudio = async () => {
     setFormError('');
+
+    // KAYDI DURDURMA
     if (isRecordingAudio) {
       if (recordTimerRef.current) {
         clearInterval(recordTimerRef.current);
         recordTimerRef.current = null;
       }
-      if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
-        mediaRecorderRef.current.stop();
-      }
       setIsRecordingAudio(false);
+
+      if (Platform.OS === 'web') {
+        if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+          mediaRecorderRef.current.stop();
+        }
+        return;
+      }
+
+      // Mobil (iOS / Android) kaydı durdur ve kalıcı Base64'e çevir
+      try {
+        await nativeRecorder.stop();
+        await setAudioModeAsync({
+          allowsRecording: false,
+          playsInSilentMode: true,
+        });
+        const uri = nativeRecorder.uri;
+        if (uri) {
+          const dataUrl = await nativeAudioFileToDataUrl(uri);
+          setPickedAudioUri(dataUrl || uri);
+          setPickedAudioDuration(formatAudioSeconds(Math.max(1, recordingSecRef.current)));
+          setPickedSongCover(null);
+          setMusicEmbed(null);
+        }
+      } catch (err) {
+        setFormError('Ses kaydı tamamlanırken bir sorun oluştu.');
+      }
       return;
     }
 
+    // KAYDA BAŞLAMA — MOBİL (iOS / Android)
+    if (Platform.OS !== 'web') {
+      try {
+        const perm = await requestRecordingPermissionsAsync();
+        if (!perm.granted) {
+          setFormError('Mikrofon izni verilmedi. Telefon ayarlarından mikrofon iznini aç.');
+          return;
+        }
+        await setAudioModeAsync({
+          allowsRecording: true,
+          playsInSilentMode: true,
+        });
+        await nativeRecorder.prepareToRecordAsync();
+        nativeRecorder.record();
+
+        recordingSecRef.current = 0;
+        setRecordingSec(0);
+        setIsRecordingAudio(true);
+
+        recordTimerRef.current = setInterval(async () => {
+          recordingSecRef.current += 1;
+          setRecordingSec(recordingSecRef.current);
+          if (recordingSecRef.current >= 45) {
+            clearInterval(recordTimerRef.current);
+            recordTimerRef.current = null;
+            setIsRecordingAudio(false);
+            try {
+              await nativeRecorder.stop();
+              await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+              const uri = nativeRecorder.uri;
+              if (uri) {
+                const dataUrl = await nativeAudioFileToDataUrl(uri);
+                setPickedAudioUri(dataUrl || uri);
+                setPickedAudioDuration(formatAudioSeconds(recordingSecRef.current));
+                setPickedSongCover(null);
+                setMusicEmbed(null);
+              }
+            } catch (e) {
+              // ignore
+            }
+          }
+        }, 1000);
+      } catch (err) {
+        setFormError('Mikrofon başlatılamadı: ' + (err?.message || ''));
+      }
+      return;
+    }
+
+    // KAYDA BAŞLAMA — WEB
     if (
-      Platform.OS !== 'web' ||
       typeof navigator === 'undefined' ||
       !navigator.mediaDevices ||
       !navigator.mediaDevices.getUserMedia
     ) {
-      setFormError('Cihazında mikrofon erişimi desteklenmiyor.');
+      setFormError('Tarayıcında mikrofon erişimi desteklenmiyor.');
       return;
     }
 
@@ -193,7 +276,7 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
 
       const recorder = new MediaRecorder(stream, options);
       audioChunksRef.current = [];
-      let elapsed = 0;
+      recordingSecRef.current = 0;
       setRecordingSec(0);
 
       recorder.ondataavailable = (e) => {
@@ -211,7 +294,9 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
           const dataUrl = await fileToDataUrl(blob);
           if (dataUrl) {
             setPickedAudioUri(dataUrl);
-            setPickedAudioDuration(formatAudioSeconds(Math.max(1, elapsed)));
+            setPickedAudioDuration(formatAudioSeconds(Math.max(1, recordingSecRef.current)));
+            setPickedSongCover(null);
+            setMusicEmbed(null);
           }
         } catch (err) {
           setFormError('Ses kaydı işlenirken bir hata oluştu.');
@@ -223,9 +308,9 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
       setIsRecordingAudio(true);
 
       recordTimerRef.current = setInterval(() => {
-        elapsed += 1;
-        setRecordingSec(elapsed);
-        if (elapsed >= 60 && recorder.state === 'recording') {
+        recordingSecRef.current += 1;
+        setRecordingSec(recordingSecRef.current);
+        if (recordingSecRef.current >= 45 && recorder.state === 'recording') {
           clearInterval(recordTimerRef.current);
           recordTimerRef.current = null;
           recorder.stop();
@@ -242,7 +327,7 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
   // Bilgisayardan / cihazdan ses dosyası (.mp3, .m4a, .wav) seçme
   const handlePickAudioFile = async () => {
     setFormError('');
-    const picked = await pickAudioFileWeb();
+    const picked = await pickAudioFile();
     if (picked && picked.uri) {
       setPickedAudioUri(picked.uri);
       setPickedAudioDuration(picked.duration || '00:30');
@@ -263,14 +348,27 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
     // 1. Önce Spotify veya YouTube / YouTube Music linki mi kontrol et
     const parsedLink = parseMusicLink(q);
     if (parsedLink) {
-      setMusicEmbed(parsedLink);
-      setPickedAudioUri(null);
-      setPickedSongCover(null);
-      setSongResults([]);
-      if (!cassetteTitle.trim()) {
-        setCassetteTitle(`${parsedLink.label} Şarkısı`);
+      setIsSearchingSongs(true);
+      try {
+        setMusicEmbed(parsedLink);
+        setSongResults([]);
+        const details = await resolveMusicLinkDetails(parsedLink);
+        if (details) {
+          setPickedAudioUri(details.audioUri || null);
+          setPickedAudioDuration(details.duration || '00:30');
+          setPickedSongCover(details.coverUrl || null);
+          setCassetteTitle(details.title || `${parsedLink.label} Şarkısı`);
+        } else {
+          setPickedAudioUri(null);
+          setPickedSongCover(null);
+          if (!cassetteTitle.trim()) {
+            setCassetteTitle(`${parsedLink.label} Şarkısı`);
+          }
+        }
+        setSongSearchQuery('');
+      } finally {
+        setIsSearchingSongs(false);
       }
-      setSongSearchQuery('');
       return;
     }
 

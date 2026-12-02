@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { File, Paths } from 'expo-file-system';
 
 export function fileToDataUrl(fileOrBlob) {
   return new Promise((resolve, reject) => {
@@ -36,45 +37,120 @@ export function getAudioDurationWeb(dataUrl) {
   });
 }
 
-export function pickAudioFileWeb() {
-  return new Promise((resolve) => {
-    if (Platform.OS !== 'web' || typeof document === 'undefined') {
-      resolve(null);
-      return;
+// Hem Web hem Mobil (iOS/Android) için cihazdan ses dosyası seçme
+export async function pickAudioFile() {
+  if (Platform.OS === 'web' && typeof document !== 'undefined') {
+    return new Promise((resolve) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'audio/*,.mp3,.m4a,.wav,.ogg,.aac,.webm';
+      input.style.display = 'none';
+      document.body.appendChild(input);
+
+      input.onchange = async () => {
+        const file = input.files && input.files[0];
+        document.body.removeChild(input);
+        if (!file) {
+          resolve(null);
+          return;
+        }
+        try {
+          const dataUrl = await fileToDataUrl(file);
+          const duration = await getAudioDurationWeb(dataUrl);
+          resolve({
+            uri: dataUrl,
+            fileName: file.name.replace(/\.[^/.]+$/, ''),
+            duration,
+          });
+        } catch (e) {
+          resolve(null);
+        }
+      };
+
+      input.oncancel = () => {
+        if (input.parentNode) document.body.removeChild(input);
+        resolve(null);
+      };
+
+      input.click();
+    });
+  }
+
+  // Mobil (iOS/Android) dosya seçici
+  try {
+    const picked = await File.pickFileAsync({
+      mimeTypes: ['audio/*'],
+    });
+    if (!picked || picked.canceled || !picked.result) return null;
+    const f = Array.isArray(picked.result) ? picked.result[0] : picked.result;
+    if (!f) return null;
+    const b64 = await f.base64();
+    const mime = f.type || 'audio/mp4';
+    const rawName = (f.uri || '').split('/').pop() || 'Ses Dosyası';
+    return {
+      uri: `data:${mime};base64,${b64}`,
+      fileName: decodeURIComponent(rawName).replace(/\.[^/.]+$/, ''),
+      duration: '00:30',
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+export const pickAudioFileWeb = pickAudioFile;
+
+// Mobil (iOS/Android) üzerinde kaydedilen ses dosyasını kalıcı Base64 Data URI'ye çevirir
+export async function nativeAudioFileToDataUrl(fileUri) {
+  if (!fileUri) return null;
+  if (fileUri.startsWith('data:') || fileUri.startsWith('http')) return fileUri;
+  try {
+    const f = new File(fileUri);
+    const b64 = await f.base64();
+    const ext = fileUri.toLowerCase().endsWith('.wav')
+      ? 'wav'
+      : fileUri.toLowerCase().endsWith('.mp3')
+      ? 'mpeg'
+      : 'mp4';
+    return `data:audio/${ext};base64,${b64}`;
+  } catch (e) {
+    return fileUri;
+  }
+}
+
+// Mobilde AVPlayer/ExoPlayer için Base64 Data URI'yi geçici oynatılabilir dosya yoluna yazar
+export async function dataUrlToPlayableNativeUri(uri) {
+  if (!uri || Platform.OS === 'web' || !uri.startsWith('data:audio/')) {
+    return uri;
+  }
+  try {
+    const match = uri.match(/^data:audio\/([a-zA-Z0-9.+-]+);base64,(.+)$/);
+    if (!match) return uri;
+    const rawType = match[1].toLowerCase();
+    const b64 = match[2];
+    const ext = rawType.includes('mpeg') || rawType.includes('mp3')
+      ? 'mp3'
+      : rawType.includes('wav')
+      ? 'wav'
+      : rawType.includes('webm')
+      ? 'webm'
+      : rawType.includes('ogg')
+      ? 'ogg'
+      : 'm4a';
+
+    // Aynı ses için kararlı kısa dosya adı
+    let hash = 0;
+    for (let i = 0; i < Math.min(b64.length, 80); i++) {
+      hash = (hash * 31 + b64.charCodeAt(i)) | 0;
     }
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'audio/*,.mp3,.m4a,.wav,.ogg,.aac,.webm';
-    input.style.display = 'none';
-    document.body.appendChild(input);
-
-    input.onchange = async () => {
-      const file = input.files && input.files[0];
-      document.body.removeChild(input);
-      if (!file) {
-        resolve(null);
-        return;
-      }
-      try {
-        const dataUrl = await fileToDataUrl(file);
-        const duration = await getAudioDurationWeb(dataUrl);
-        resolve({
-          uri: dataUrl,
-          fileName: file.name.replace(/\.[^/.]+$/, ''),
-          duration,
-        });
-      } catch (e) {
-        resolve(null);
-      }
-    };
-
-    input.oncancel = () => {
-      if (input.parentNode) document.body.removeChild(input);
-      resolve(null);
-    };
-
-    input.click();
-  });
+    const fileName = `tc_audio_${Math.abs(hash)}_${b64.length}.${ext}`;
+    const cacheFile = new File(Paths.cache, fileName);
+    if (!cacheFile.exists) {
+      await cacheFile.write(b64, { encoding: 'base64' });
+    }
+    return cacheFile.uri;
+  } catch (e) {
+    return uri;
+  }
 }
 
 // Spotify veya YouTube / YouTube Music linkini ayrıştırıp resmi Embed URL'sine çevirir
@@ -97,7 +173,7 @@ export function parseMusicLink(rawUrl) {
     };
   }
 
-  // 2. YouTube veya YouTube Music Linki (music.youtube.com/watch?v=..., youtube.com/watch?v=..., youtu.be/...)
+  // 2. YouTube veya YouTube Music Linki
   const ytMatch =
     trimmed.match(/(?:music\.)?youtube\.com\/watch\?.*v=([a-zA-Z0-9_-]{6,})/i) ||
     trimmed.match(/youtu\.be\/([a-zA-Z0-9_-]{6,})/i) ||
@@ -142,6 +218,61 @@ export async function searchSongsCatalog(queryText) {
       }));
   } catch (e) {
     return [];
+  }
+}
+
+// Spotify veya YouTube linkinden gerçek şarkı adını, albüm kapağını ve doğrudan çalınabilir ses akışını getirir
+export async function resolveMusicLinkDetails(parsedLink) {
+  if (!parsedLink || !parsedLink.externalUrl) return null;
+  try {
+    let oembedUrl = null;
+    if (parsedLink.platform === 'spotify') {
+      oembedUrl = `https://open.spotify.com/oembed?url=${encodeURIComponent(
+        parsedLink.externalUrl
+      )}`;
+    } else if (
+      parsedLink.platform === 'youtube' ||
+      parsedLink.platform === 'ytmusic'
+    ) {
+      oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(
+        parsedLink.externalUrl
+      )}&format=json`;
+    }
+
+    if (!oembedUrl) return null;
+    const res = await fetch(oembedUrl);
+    if (!res.ok) return null;
+    const meta = await res.json();
+
+    const rawTitle = (meta.title || '')
+      .replace(/\(Official.*?\)|\[Official.*?\]|\(Audio\)|\(Lyrics\)/gi, '')
+      .trim();
+    const authorName = (meta.author_name || '').replace(/ - Topic$/i, '').trim();
+    const searchQuery = authorName && !rawTitle.toLowerCase().includes(authorName.toLowerCase())
+      ? `${rawTitle} ${authorName}`
+      : rawTitle;
+
+    let previewAudio = null;
+    let catalogTitle = rawTitle;
+    let catalogCover = meta.thumbnail_url || null;
+
+    if (searchQuery) {
+      const matches = await searchSongsCatalog(searchQuery);
+      if (matches.length > 0) {
+        previewAudio = matches[0].audioUri;
+        if (!catalogTitle) catalogTitle = matches[0].title;
+        if (!catalogCover) catalogCover = matches[0].coverUrl;
+      }
+    }
+
+    return {
+      title: catalogTitle || `${parsedLink.label} Şarkısı`,
+      coverUrl: catalogCover,
+      audioUri: previewAudio,
+      duration: '00:30',
+    };
+  } catch (e) {
+    return null;
   }
 }
 

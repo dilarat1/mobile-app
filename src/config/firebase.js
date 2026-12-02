@@ -1,5 +1,7 @@
+import { Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { initializeApp, getApps } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
+import * as FirebaseAuth from 'firebase/auth';
 import { initializeFirestore, getFirestore } from 'firebase/firestore';
 
 export const firebaseConfig = {
@@ -23,7 +25,24 @@ let db = null;
 if (isFirebaseConfigured) {
   try {
     app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
-    auth = getAuth(app);
+
+    // Mobil (iOS/Android) tarafında Firebase Auth oturumunu AsyncStorage'da kalıcı tut
+    if (
+      Platform.OS !== 'web' &&
+      typeof FirebaseAuth.initializeAuth === 'function' &&
+      typeof FirebaseAuth.getReactNativePersistence === 'function'
+    ) {
+      try {
+        auth = FirebaseAuth.initializeAuth(app, {
+          persistence: FirebaseAuth.getReactNativePersistence(AsyncStorage),
+        });
+      } catch (authInitErr) {
+        auth = FirebaseAuth.getAuth(app);
+      }
+    } else {
+      auth = FirebaseAuth.getAuth(app);
+    }
+
     try {
       db = initializeFirestore(app, {
         experimentalAutoDetectLongPolling: true,

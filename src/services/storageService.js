@@ -8,6 +8,7 @@ import {
   sendEmailVerification,
   GoogleAuthProvider,
   signInWithPopup,
+  onAuthStateChanged,
 } from 'firebase/auth';
 import {
   collection,
@@ -44,6 +45,39 @@ export const normalizePhone = (phone) => {
   }
   return digits;
 };
+
+const FALLBACK_COVER =
+  'https://images.unsplash.com/photo-1516589178581-6cd7833ae3b2?w=600';
+
+// Firestore 1 MB doküman sınırını aşmamak için previewCover içindeki çift Base64 kopyasını temizle
+function prepareCapsuleForFirestore(capsule) {
+  const copy = JSON.parse(JSON.stringify(capsule));
+  if (
+    copy.previewCover &&
+    typeof copy.previewCover === 'string' &&
+    copy.previewCover.startsWith('data:') &&
+    Array.isArray(copy.memories) &&
+    copy.memories.some((m) => m.type === 'polaroid' && m.image === copy.previewCover)
+  ) {
+    copy.previewCover = '';
+  }
+  return copy;
+}
+
+// Firestore'dan okunan kapsülde kapak görselini polaroid anısından geri bağla
+function hydrateCapsule(capsule) {
+  if (!capsule) return capsule;
+  if (!capsule.previewCover) {
+    const firstImg = Array.isArray(capsule.memories)
+      ? capsule.memories.find((m) => m.type === 'polaroid' && m.image)?.image
+      : null;
+    return {
+      ...capsule,
+      previewCover: firstImg || FALLBACK_COVER,
+    };
+  }
+  return capsule;
+}
 
 export const storageService = {
   // Kayıtlı tüm kullanıcıları getir (Yerel fallback)
@@ -556,7 +590,7 @@ export const storageService = {
         try {
           const userDoc = await Promise.race([
             getDoc(doc(db, 'users', parsed.id)),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 1500)),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 6000)),
           ]);
           if (userDoc && userDoc.exists()) {
             const merged = { ...parsed, ...userDoc.data() };
@@ -573,6 +607,47 @@ export const storageService = {
     }
   },
 
+  // Firebase Auth oturum durumunu dinle (Mobil + Web oturum kurtarma)
+  subscribeToAuthState(callback) {
+    if (isFirebaseConfigured && auth) {
+      return onAuthStateChanged(auth, (fbUser) => {
+        callback(fbUser);
+      });
+    }
+    return () => {};
+  },
+
+  // Kullanıcı profilini (telefon numarası dahil) cihazlar arası canlı dinle
+  subscribeToUserProfile(uid, onUpdate) {
+    if (isFirebaseConfigured && db && uid) {
+      try {
+        return onSnapshot(
+          doc(db, 'users', uid),
+          async (snap) => {
+            if (snap.exists()) {
+              const remoteUser = snap.data();
+              try {
+                const stored = await AsyncStorage.getItem(USER_PROFILE_KEY);
+                const parsed = stored ? JSON.parse(stored) : {};
+                const merged = { ...parsed, ...remoteUser, id: uid };
+                await AsyncStorage.setItem(USER_PROFILE_KEY, JSON.stringify(merged));
+                onUpdate(merged);
+              } catch (e) {
+                onUpdate({ ...remoteUser, id: uid });
+              }
+            }
+          },
+          (err) => {
+            console.warn('Firestore user profile snapshot warning:', err.code || err.message);
+          }
+        );
+      } catch (e) {
+        console.warn('User profile subscribe error:', e.message);
+      }
+    }
+    return () => {};
+  },
+
   // Çıkış yap
   async logoutUser() {
     try {
@@ -585,7 +660,43 @@ export const storageService = {
     }
   },
 
-  // Kapsülleri canlı dinle (Firebase varsa gerçek zamanlı, yerel kayıtlarla birleştirerek)
+  // Daha önce çevrimdışı / kurallar kapalıyken sadece yerelde kalmış kapsülleri Firestore'a yükle
+  async syncLocalCapsulesToFirestore() {
+    if (!isFirebaseConfigured || !db || !auth?.currentUser) return;
+    try {
+      const stored = await AsyncStorage.getItem(CAPSULES_STORAGE_KEY);
+      if (!stored) return;
+      const localList = JSON.parse(stored);
+      if (!Array.isArray(localList) || localList.length === 0) return;
+
+      const snap = await getDocs(collection(db, 'capsules'));
+      const remoteIds = new Set(snap.docs.map((d) => d.id));
+
+      for (const cap of localList) {
+        if (!cap?.id || !String(cap.id).startsWith('cap_')) continue;
+        if (remoteIds.has(cap.id)) continue;
+
+        const payload = prepareCapsuleForFirestore({
+          ...cap,
+          createdAtMs: cap.createdAtMs || Date.now(),
+        });
+        const byteSize = JSON.stringify(payload).length;
+        if (byteSize > 950000) {
+          console.warn('Skipping oversized local capsule (>950KB) for Firestore:', cap.id);
+          continue;
+        }
+        try {
+          await setDoc(doc(db, 'capsules', cap.id), payload);
+        } catch (uploadErr) {
+          console.warn('Local capsule sync warning:', uploadErr.code || uploadErr.message);
+        }
+      }
+    } catch (e) {
+      console.warn('syncLocalCapsulesToFirestore warning:', e.code || e.message);
+    }
+  },
+
+  // Kapsülleri canlı dinle (Firebase varsa gerçek zamanlı, cihazlar arası tam senkron)
   subscribeToCapsules(onUpdate) {
     if (isFirebaseConfigured && db) {
       try {
@@ -593,7 +704,7 @@ export const storageService = {
         return onSnapshot(
           q,
           async (snapshot) => {
-            const remoteList = snapshot.docs.map((d) => d.data());
+            const remoteList = snapshot.docs.map((d) => hydrateCapsule(d.data()));
             let localList = [];
             try {
               const stored = await AsyncStorage.getItem(CAPSULES_STORAGE_KEY);
@@ -602,14 +713,23 @@ export const storageService = {
               // ignore
             }
             const mergedMap = new Map();
-            localList.forEach((c) => mergedMap.set(c.id, c));
+            // Henüz buluta ulaşmamış yerel kapsülleri koru, buluttan gelenleri esas al
+            localList.forEach((c) => {
+              if (c && c._pendingSync) {
+                mergedMap.set(c.id, hydrateCapsule(c));
+              }
+            });
             remoteList.forEach((rc) => {
-              const lc = mergedMap.get(rc.id);
-              mergedMap.set(rc.id, lc ? { ...rc, memories: lc.memories || rc.memories, previewCover: lc.previewCover || rc.previewCover } : rc);
+              mergedMap.set(rc.id, rc);
             });
             const merged = Array.from(mergedMap.values()).sort(
               (a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0)
             );
+            try {
+              await AsyncStorage.setItem(CAPSULES_STORAGE_KEY, JSON.stringify(merged));
+            } catch (e) {
+              // ignore
+            }
             onUpdate(merged);
           },
           (err) => {
@@ -628,25 +748,36 @@ export const storageService = {
     let localList = [];
     try {
       const stored = await AsyncStorage.getItem(CAPSULES_STORAGE_KEY);
-      localList = stored ? JSON.parse(stored) : initialCapsules;
+      localList = stored ? JSON.parse(stored).map(hydrateCapsule) : initialCapsules;
     } catch (e) {
       localList = initialCapsules;
     }
 
-    if (isFirebaseConfigured && db) {
+    if (isFirebaseConfigured && db && auth?.currentUser) {
       try {
         const q = query(collection(db, 'capsules'), orderBy('createdAtMs', 'desc'));
         const snap = await getDocs(q);
-        const remoteList = snap.docs.map((d) => d.data());
+        const remoteList = snap.docs.map((d) => hydrateCapsule(d.data()));
         const mergedMap = new Map();
-        localList.forEach((c) => mergedMap.set(c.id, c));
-        remoteList.forEach((rc) => {
-          const lc = mergedMap.get(rc.id);
-          mergedMap.set(rc.id, lc ? { ...rc, memories: lc.memories || rc.memories, previewCover: lc.previewCover || rc.previewCover } : rc);
+        localList.forEach((c) => {
+          if (c && c._pendingSync) {
+            mergedMap.set(c.id, hydrateCapsule(c));
+          }
         });
-        return Array.from(mergedMap.values()).sort(
+        remoteList.forEach((rc) => {
+          mergedMap.set(rc.id, rc);
+        });
+        const merged = Array.from(mergedMap.values()).sort(
           (a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0)
         );
+        if (merged.length > 0 || remoteList.length === 0) {
+          try {
+            await AsyncStorage.setItem(CAPSULES_STORAGE_KEY, JSON.stringify(merged));
+          } catch (e) {
+            // ignore
+          }
+          return merged;
+        }
       } catch (e) {
         console.warn('Firestore load error:', e);
       }
@@ -654,15 +785,18 @@ export const storageService = {
     return localList;
   },
 
-  // Yeni kapsül kaydet (Önce anında yerel kaydeder, sonra zaman aşımsız Firestore'a yazar)
+  // Yeni kapsül kaydet (Önce anında yerel kaydeder, sonra Firestore'a yazar)
   async addCapsule(newCapsule, currentList) {
-    const cleanCapsule = JSON.parse(
-      JSON.stringify({
-        ...newCapsule,
-        createdAtMs: Date.now(),
-      })
+    const cleanCapsule = hydrateCapsule(
+      JSON.parse(
+        JSON.stringify({
+          ...newCapsule,
+          createdAtMs: newCapsule.createdAtMs || Date.now(),
+        })
+      )
     );
-    const updated = [cleanCapsule, ...(currentList || [])];
+    const pendingCapsule = { ...cleanCapsule, _pendingSync: true };
+    const updated = [pendingCapsule, ...(currentList || [])];
     try {
       await AsyncStorage.setItem(CAPSULES_STORAGE_KEY, JSON.stringify(updated));
     } catch (asErr) {
@@ -671,12 +805,22 @@ export const storageService = {
 
     if (isFirebaseConfigured && db) {
       try {
+        const firestorePayload = prepareCapsuleForFirestore(cleanCapsule);
         await Promise.race([
-          setDoc(doc(db, 'capsules', cleanCapsule.id), cleanCapsule),
+          setDoc(doc(db, 'capsules', cleanCapsule.id), firestorePayload),
           new Promise((_, reject) =>
-            setTimeout(() => reject(new Error('Firestore timeout')), 2000)
+            setTimeout(() => reject(new Error('Firestore timeout')), 12000)
           ),
         ]);
+        const syncedList = updated.map((c) =>
+          c.id === cleanCapsule.id ? cleanCapsule : c
+        );
+        try {
+          await AsyncStorage.setItem(CAPSULES_STORAGE_KEY, JSON.stringify(syncedList));
+        } catch (e) {
+          // ignore
+        }
+        return syncedList;
       } catch (fsErr) {
         console.warn('Firestore addCapsule warning:', fsErr.code || fsErr.message);
       }
@@ -701,7 +845,7 @@ export const storageService = {
         await Promise.race([
           updateDoc(doc(db, 'capsules', capsuleId), cleanUpdates),
           new Promise((_, reject) =>
-            setTimeout(() => reject(new Error('Firestore timeout')), 2000)
+            setTimeout(() => reject(new Error('Firestore timeout')), 10000)
           ),
         ]);
       } catch (fsErr) {
@@ -725,7 +869,7 @@ export const storageService = {
         await Promise.race([
           deleteDoc(doc(db, 'capsules', capsuleId)),
           new Promise((_, reject) =>
-            setTimeout(() => reject(new Error('Firestore timeout')), 2000)
+            setTimeout(() => reject(new Error('Firestore timeout')), 10000)
           ),
         ]);
       } catch (fsErr) {
