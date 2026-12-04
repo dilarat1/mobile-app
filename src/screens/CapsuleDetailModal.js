@@ -508,19 +508,24 @@ export default function CapsuleDetailModal({
             />
           </View>
 
-          {/* EĞER KİLİTLİYSE: KİLİT AÇMA VE ŞART ALANI */}
+          {/* EĞER KİLİTLİYSE: KİLİT AÇMA VE ŞART ALANI (İçerik tamamen gizli) */}
           {!unlocked ? (
             <View style={styles.lockedArea}>
-              <Image
-                source={{ uri: capsule.previewCover }}
-                style={styles.lockedCover}
-                blurRadius={15}
+              <View
+                style={[
+                  styles.lockedCover,
+                  {
+                    backgroundColor: colors.burgundyDark,
+                    borderWidth: 1.5,
+                    borderColor: colors.goldStar,
+                  },
+                ]}
               />
-              <View style={styles.lockedOverlay}>
-                <Text style={styles.lockedBigIcon}>🔐</Text>
+              <View style={[styles.lockedOverlay, { backgroundColor: 'rgba(65, 16, 24, 0.94)' }]}>
+                <Ionicons name="lock-closed" size={32} color={colors.goldStar} style={{ marginBottom: 8 }} />
                 <Text style={styles.lockedHeading}>Bu Kapsül Henüz Mühürlü</Text>
                 <Text style={styles.lockedDesc}>
-                  İçinde saklanan {capsule.memoryCount || 3} nostaljik anıyı görmek için şartları sağla.
+                  İçinde saklanan {capsule.memoryCount || 1} gizli anı kilit açılana kadar tamamen gizlidir.
                 </Text>
 
                 {successMsg ? (

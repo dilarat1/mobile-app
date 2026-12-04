@@ -177,14 +177,23 @@ export default function CapsuleCard({
 
       {/* 4. KİLİTLİ DURUM GÖRSELİ VEYA AÇILMIŞ SCRAPBOOK İÇERİĞİ */}
       {!unlocked ? (
-        // KİLİTLİ GÖRÜNÜM
+        // KİLİTLİ GÖRÜNÜM (İçerik tamamen gizli, mühürlü kapalı zarf/kutu görünümü)
         <View style={styles.lockedCoverWrapper}>
-          <Image source={{ uri: capsule.previewCover }} style={styles.lockedCoverImage} blurRadius={12} />
-          <View style={styles.lockedOverlay}>
-            <Text style={styles.lockedLockIcon}>🔐</Text>
-            <Text style={styles.lockedTitle}>İçerik Kilitli</Text>
+          <View
+            style={[
+              styles.lockedCoverImage,
+              {
+                backgroundColor: colors.burgundyDark,
+                borderWidth: 1.5,
+                borderColor: colors.goldStar,
+              },
+            ]}
+          />
+          <View style={[styles.lockedOverlay, { backgroundColor: 'rgba(65, 16, 24, 0.92)' }]}>
+            <Ionicons name="lock-closed" size={26} color={colors.goldStar} style={{ marginBottom: 6 }} />
+            <Text style={styles.lockedTitle}>İçerik Mühürlü</Text>
             <Text style={styles.lockedSub}>
-              {capsule.memoryCount} Gizli Anı (Polaroidler, Ses Kasetleri & Notlar)
+              {capsule.memoryCount} Gizli Anı (Kilit açılana kadar tamamen gizli)
             </Text>
 
             {/* Kilit Açma Butonu */}

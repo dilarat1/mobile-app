@@ -374,11 +374,35 @@ export default function ProfileScreen({
                     onPress={() => onSelectCapsule && onSelectCapsule(cap)}
                     activeOpacity={0.85}
                   >
-                    <Image
-                      source={{ uri: cap.previewCover }}
-                      style={styles.archiveCover}
-                      blurRadius={cap.isUnlocked ? 0 : 8}
-                    />
+                    {cap.isUnlocked ? (
+                      <Image
+                        source={{ uri: cap.previewCover }}
+                        style={styles.archiveCover}
+                      />
+                    ) : (
+                      <View
+                        style={[
+                          styles.archiveCover,
+                          {
+                            backgroundColor: colors.burgundyDark,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          },
+                        ]}
+                      >
+                        <Ionicons name="lock-closed" size={26} color={colors.goldStar} />
+                        <Text
+                          style={{
+                            color: colors.parchment,
+                            fontSize: 10,
+                            fontWeight: '700',
+                            marginTop: 4,
+                          }}
+                        >
+                          Gizli İçerik
+                        </Text>
+                      </View>
+                    )}
                     <View style={styles.archiveBadgeRow}>
                       <View
                         style={[
