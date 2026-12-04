@@ -573,6 +573,7 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
           image: imgUri,
           caption: polaroidCaption.trim() || title.trim(),
           date: todayStr,
+          author: userName,
           rotation: idx % 2 === 0 ? '-2deg' : '2deg',
           tapeColor: tapeColor,
         });
@@ -584,6 +585,7 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
         image: 'https://images.unsplash.com/photo-1516589178581-6cd7833ae3b2?w=600',
         caption: polaroidCaption.trim(),
         date: todayStr,
+        author: userName,
         rotation: '-2deg',
         tapeColor: tapeColor,
       });
@@ -596,6 +598,7 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
         uri: pickedVideoUri || '',
         caption: videoCaption.trim() || 'Kısa Video Anısı',
         date: todayStr,
+        author: userName,
         tapeColor: tapeColor,
       });
     }

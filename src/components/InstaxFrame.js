@@ -9,8 +9,10 @@ export default function InstaxFrame({
   image,
   caption,
   date,
+  author,
   rotation = '-2deg',
   tapeColor = '#E2CA9E',
+  compact = false,
 }) {
   const [imgSrc, setImgSrc] = useState(image || FALLBACK_VINTAGE_IMG);
 
@@ -19,15 +21,21 @@ export default function InstaxFrame({
   }, [image]);
 
   return (
-    <View style={[styles.outerContainer, { transform: [{ rotate: rotation }] }]}>
+    <View
+      style={[
+        styles.outerContainer,
+        compact && { marginVertical: 4, marginHorizontal: 6 },
+        { transform: [{ rotate: rotation }] },
+      ]}
+    >
       {/* Üst Kısımdaki Washi Bant Sticker */}
       <View style={[styles.washiTape, { backgroundColor: tapeColor }]} />
 
       {/* Polaroid / Instax Çerçevesi */}
-      <View style={styles.frame}>
+      <View style={[styles.frame, compact && { width: 196, padding: 8, paddingBottom: 10 }]}>
         <Image
           source={{ uri: imgSrc }}
-          style={styles.photo}
+          style={[styles.photo, compact && { width: 180, height: 145 }]}
           resizeMode="cover"
           onError={() => {
             if (imgSrc !== FALLBACK_VINTAGE_IMG) {
@@ -38,8 +46,13 @@ export default function InstaxFrame({
 
         {/* Fotoğraf Altı Yazı Alanı */}
         <View style={styles.captionArea}>
-          <Text style={styles.captionText}>{caption}</Text>
+          <Text style={styles.captionText} numberOfLines={2}>{caption}</Text>
           {date && <Text style={styles.dateText}>{date}</Text>}
+          {author ? (
+            <Text style={styles.authorText} numberOfLines={1}>
+              Ekleyen: {author}
+            </Text>
+          ) : null}
         </View>
 
         {/* Küçük Altın Yıldız Detayı */}
@@ -102,6 +115,12 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: '#8C7777',
     marginTop: 2,
+  },
+  authorText: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: colors.burgundy,
+    marginTop: 3,
   },
   starAccent: {
     position: 'absolute',

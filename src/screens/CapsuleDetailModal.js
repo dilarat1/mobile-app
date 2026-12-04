@@ -399,8 +399,9 @@ export default function CapsuleDetailModal({
         id: `mem_${Date.now()}_grp_img_${idx}`,
         type: 'polaroid',
         image: uri,
-        caption: newPhotoCaption.trim() || `${authorLabel} ekledi`,
+        caption: newPhotoCaption.trim() || capsule.title,
         date: todayStr,
+        author: authorLabel,
         rotation: idx % 2 === 0 ? '-2deg' : '2deg',
         tapeColor: colors.washiRose,
       });
@@ -628,90 +629,154 @@ export default function CapsuleDetailModal({
               )}
             </View>
           ) : (
-            // EĞER KİLİDİ AÇILDIYSA: KUTLAMA VE FULL SCRAPBOOK GALERİSİ
+            // EĞER KİLİDİ AÇILDIYSA: DERLİ TOPLU GRUPLANMIŞ ALBÜM DÜZENİ
             <View style={styles.unlockedGalleryArea}>
               <View style={styles.celebrationBanner}>
-                <Text style={styles.celebrationStar}>✦</Text>
+                <Ionicons name="lock-open" size={14} color={colors.goldStar} />
                 <Text style={styles.celebrationText}>
-                  🎉 MÜHÜR AÇILDI! BÜTÜN ANILAR BURADA 🎉
+                  Mühür Açıldı • {(capsule.memories || []).length} Anı
                 </Text>
-                <Text style={styles.celebrationStar}>✦</Text>
               </View>
 
-              {capsule.previewCover &&
-                !capsule.previewCover.includes('images.unsplash.com') &&
-                !(capsule.memories || []).some((m) => m.type === 'polaroid') && (
-                  <InstaxFrame
-                    image={capsule.previewCover}
-                    caption={capsule.title}
-                    date={capsule.createdAt}
-                    rotation="-2deg"
-                    tapeColor={colors.washiKraft}
-                  />
-                )}
+              {(() => {
+                const allMems = capsule.memories || [];
+                const photos = allMems.filter((m) => m.type === 'polaroid');
+                const audios = allMems.filter((m) => m.type === 'cassette');
+                const notes = allMems.filter((m) => m.type === 'postit');
+                const videos = allMems.filter((m) => m.type === 'video');
 
-              {/* Anılar Listesi (Polaroid, Kaset, Post-it) */}
-              {capsule.memories && capsule.memories.length > 0 ? (
-                capsule.memories.map((mem) => {
-                  if (mem.type === 'polaroid') {
-                    return (
-                      <InstaxFrame
-                        key={mem.id}
-                        image={mem.image}
-                        caption={mem.caption}
-                        date={mem.date}
-                        rotation={mem.rotation || '-2deg'}
-                        tapeColor={mem.tapeColor}
-                      />
-                    );
-                  }
-                  if (mem.type === 'video') {
-                    return (
-                      <VideoMemoryCard
-                        key={mem.id}
-                        uri={mem.uri}
-                        caption={mem.caption}
-                        date={mem.date}
-                        tapeColor={mem.tapeColor}
-                      />
-                    );
-                  }
-                  if (mem.type === 'cassette') {
-                    return (
-                      <CassettePlayer
-                        key={mem.id}
-                        title={mem.title}
-                        duration={mem.duration}
-                        author={mem.author}
-                        audioUri={mem.audioUri}
-                        embedUrl={mem.embedUrl}
-                        externalUrl={mem.externalUrl}
-                        platform={mem.platform}
-                        coverUrl={mem.coverUrl}
-                      />
-                    );
-                  }
-                  if (mem.type === 'postit') {
-                    return (
-                      <PostItNote
-                        key={mem.id}
-                        content={mem.content}
-                        author={mem.author}
-                        color={mem.color}
-                        pinColor={mem.pinColor}
-                      />
-                    );
-                  }
-                  return null;
-                })
-              ) : (
-                <PostItNote
-                  content={capsule.description || capsule.title}
-                  author={capsule.author?.name}
-                  color="#FFF6D1"
-                  pinColor={colors.pinRed}
-                />
-              )}
+                if (allMems.length === 0) {
+                  return (
+                    <PostItNote
+                      content={capsule.description || capsule.title}
+                      author={capsule.author?.name}
+                      color="#FFF6D1"
+                      pinColor={colors.pinRed}
+                    />
+                  );
+                }
+
+                return (
+                  <View style={{ width: '100%' }}>
+                    {/* 1. FOTOĞRAFLAR (Yatay Kaydırmalı Kompakt Albüm) */}
+                    {photos.length > 0 && (
+                      <View style={styles.groupSection}>
+                        <View style={styles.groupSectionHeader}>
+                          <Ionicons name="camera-outline" size={14} color={colors.burgundyDark} />
+                          <Text style={styles.groupSectionTitle}>
+                            Fotoğraflar ({photos.length})
+                          </Text>
+                        </View>
+                        <ScrollView
+                          horizontal
+                          showsHorizontalScrollIndicator={false}
+                          contentContainerStyle={{ paddingHorizontal: 4, paddingVertical: 4 }}
+                        >
+                          {photos.map((mem) => (
+                            <InstaxFrame
+                              key={mem.id}
+                              image={mem.image}
+                              caption={mem.caption}
+                              date={mem.date}
+                              author={mem.author || capsule.author?.name}
+                              rotation={mem.rotation || '-1deg'}
+                              tapeColor={mem.tapeColor}
+                              compact
+                            />
+                          ))}
+                        </ScrollView>
+                      </View>
+                    )}
+
+                    {/* 2. SES & MÜZİK */}
+                    {audios.length > 0 && (
+                      <View style={styles.groupSection}>
+                        <View style={styles.groupSectionHeader}>
+                          <Ionicons name="musical-notes-outline" size={14} color={colors.burgundyDark} />
+                          <Text style={styles.groupSectionTitle}>
+                            Ses & Müzik ({audios.length})
+                          </Text>
+                        </View>
+                        {audios.map((mem) => (
+                          <CassettePlayer
+                            key={mem.id}
+                            title={mem.title}
+                            duration={mem.duration}
+                            author={mem.author || capsule.author?.name}
+                            audioUri={mem.audioUri}
+                            embedUrl={mem.embedUrl}
+                            externalUrl={mem.externalUrl}
+                            platform={mem.platform}
+                            coverUrl={mem.coverUrl}
+                          />
+                        ))}
+                      </View>
+                    )}
+
+                    {/* 3. POST-İT NOTLAR */}
+                    {notes.length > 0 && (
+                      <View style={styles.groupSection}>
+                        <View style={styles.groupSectionHeader}>
+                          <Ionicons name="document-text-outline" size={14} color={colors.burgundyDark} />
+                          <Text style={styles.groupSectionTitle}>
+                            Notlar ({notes.length})
+                          </Text>
+                        </View>
+                        {notes.length > 1 ? (
+                          <ScrollView
+                            horizontal
+                            showsHorizontalScrollIndicator={false}
+                            contentContainerStyle={{ paddingHorizontal: 4, gap: 10 }}
+                          >
+                            {notes.map((mem) => (
+                              <View key={mem.id} style={{ width: 220 }}>
+                                <PostItNote
+                                  content={mem.content}
+                                  author={mem.author || capsule.author?.name}
+                                  color={mem.color}
+                                  pinColor={mem.pinColor}
+                                />
+                              </View>
+                            ))}
+                          </ScrollView>
+                        ) : (
+                          notes.map((mem) => (
+                            <PostItNote
+                              key={mem.id}
+                              content={mem.content}
+                              author={mem.author || capsule.author?.name}
+                              color={mem.color}
+                              pinColor={mem.pinColor}
+                            />
+                          ))
+                        )}
+                      </View>
+                    )}
+
+                    {/* 4. KISA VİDEOLAR */}
+                    {videos.length > 0 && (
+                      <View style={styles.groupSection}>
+                        <View style={styles.groupSectionHeader}>
+                          <Ionicons name="videocam-outline" size={14} color={colors.burgundyDark} />
+                          <Text style={styles.groupSectionTitle}>
+                            Videolar ({videos.length})
+                          </Text>
+                        </View>
+                        {videos.map((mem) => (
+                          <VideoMemoryCard
+                            key={mem.id}
+                            uri={mem.uri}
+                            caption={mem.caption}
+                            date={mem.date}
+                            author={mem.author || capsule.author?.name}
+                            tapeColor={mem.tapeColor}
+                          />
+                        ))}
+                      </View>
+                    )}
+                  </View>
+                );
+              })()}
 
               {isGroupParticipant && onAddMemory && (
                 <TouchableOpacity
@@ -1191,8 +1256,28 @@ const styles = StyleSheet.create({
   },
   celebrationText: {
     color: '#FFF',
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '800',
+  },
+  groupSection: {
+    width: '100%',
+    marginBottom: 12,
+    backgroundColor: '#FFFDF9',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E8DFD1',
+    padding: 10,
+  },
+  groupSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 6,
+  },
+  groupSectionTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: colors.burgundyDark,
   },
   emptyMemories: {
     padding: 20,

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet, Alert, TextInput } from 'react-native';
+import { View, Text, Image, TouchableOpacity, ScrollView, StyleSheet, Alert, TextInput } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { isTimeReached, formatRemainingTime, checkLocationLock } from '../utils/lockUtils';
@@ -217,79 +217,78 @@ export default function CapsuleCard({
           </View>
         </View>
       ) : (
-        // KİLİDİ AÇILMIŞ SCRAPBOOK ALBÜMÜ
+        // KİLİDİ AÇILMIŞ KOMPAKT SCRAPBOOK ÖNİZLEMESİ
         <View style={styles.unlockedScrapbookArea}>
           <View style={styles.scrapbookBanner}>
-            <Text style={styles.scrapbookBannerText}>🎀 Nostalji Albümü Açıldı 🎀</Text>
+            <Text style={styles.scrapbookBannerText}>
+              Kilit Açıldı • {(capsule.memories || []).length} Anı
+            </Text>
           </View>
 
-          {/* Eğer kapakta seçilmiş gerçek bir fotoğraf varsa ve memories listesinde polaroid yoksa onu da göster */}
-          {capsule.previewCover &&
-            !capsule.previewCover.includes('images.unsplash.com') &&
-            !(capsule.memories || []).some((m) => m.type === 'polaroid') && (
-              <InstaxFrame
-                image={capsule.previewCover}
-                caption={capsule.title}
-                date={capsule.createdAt}
-                rotation="-2deg"
-                tapeColor={colors.washiKraft}
-              />
-            )}
-
-          {/* Anılar Listesi (Polaroid, Video, Kaset, Post-it) */}
           {capsule.memories && capsule.memories.length > 0 ? (
-            capsule.memories.map((mem) => {
-              if (mem.type === 'polaroid') {
-                return (
-                  <InstaxFrame
-                    key={mem.id}
-                    image={mem.image}
-                    caption={mem.caption}
-                    date={mem.date}
-                    rotation={mem.rotation}
-                    tapeColor={mem.tapeColor}
-                  />
-                );
-              }
-              if (mem.type === 'video') {
-                return (
-                  <VideoMemoryCard
-                    key={mem.id}
-                    uri={mem.uri}
-                    caption={mem.caption}
-                    date={mem.date}
-                    tapeColor={mem.tapeColor}
-                  />
-                );
-              }
-              if (mem.type === 'cassette') {
-                return (
-                  <CassettePlayer
-                    key={mem.id}
-                    title={mem.title}
-                    duration={mem.duration}
-                    author={mem.author}
-                    audioUri={mem.audioUri}
-                    embedUrl={mem.embedUrl}
-                    externalUrl={mem.externalUrl}
-                    platform={mem.platform}
-                    coverUrl={mem.coverUrl}
-                  />
-                );
-              }
-              if (mem.type === 'postit') {
-                return (
-                  <PostItNote
-                    key={mem.id}
-                    content={mem.content}
-                    author={mem.author}
-                    color={mem.color}
-                    pinColor={mem.pinColor}
-                  />
-                );
-              }
-              return null;
-            })
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ width: '100%' }}
+              contentContainerStyle={{ alignItems: 'center', paddingHorizontal: 4, gap: 10 }}
+            >
+              {capsule.memories.map((mem) => {
+                if (mem.type === 'polaroid') {
+                  return (
+                    <InstaxFrame
+                      key={mem.id}
+                      image={mem.image}
+                      caption={mem.caption}
+                      date={mem.date}
+                      author={mem.author || capsule.author?.name}
+                      rotation={mem.rotation}
+                      tapeColor={mem.tapeColor}
+                      compact
+                    />
+                  );
+                }
+                if (mem.type === 'video') {
+                  return (
+                    <VideoMemoryCard
+                      key={mem.id}
+                      uri={mem.uri}
+                      caption={mem.caption}
+                      date={mem.date}
+                      author={mem.author || capsule.author?.name}
+                      tapeColor={mem.tapeColor}
+                    />
+                  );
+                }
+                if (mem.type === 'cassette') {
+                  return (
+                    <CassettePlayer
+                      key={mem.id}
+                      title={mem.title}
+                      duration={mem.duration}
+                      author={mem.author || capsule.author?.name}
+                      audioUri={mem.audioUri}
+                      embedUrl={mem.embedUrl}
+                      externalUrl={mem.externalUrl}
+                      platform={mem.platform}
+                      coverUrl={mem.coverUrl}
+                    />
+                  );
+                }
+                if (mem.type === 'postit') {
+                  return (
+                    <View key={mem.id} style={{ width: 215 }}>
+                      <PostItNote
+                        content={mem.content}
+                        author={mem.author || capsule.author?.name}
+                        color={mem.color}
+                        pinColor={mem.pinColor}
+                      />
+                    </View>
+                  );
+                }
+                return null;
+              })}
+            </ScrollView>
           ) : (
             <PostItNote
               content={capsule.description || capsule.title}

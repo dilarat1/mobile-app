@@ -23,6 +23,7 @@ export default function VideoMemoryCard({
   uri,
   caption,
   date,
+  author,
   tapeColor = colors.washiRose,
 }) {
   return (
@@ -55,6 +56,11 @@ export default function VideoMemoryCard({
         <View style={styles.captionArea}>
           <Text style={styles.captionText}>{caption || 'Kısa Video Anısı'}</Text>
           {date ? <Text style={styles.dateText}>{date}</Text> : null}
+          {author ? (
+            <Text style={{ fontSize: 9.5, fontWeight: '700', color: colors.burgundy, marginTop: 3 }}>
+              Ekleyen: {author}
+            </Text>
+          ) : null}
         </View>
       </View>
     </View>
