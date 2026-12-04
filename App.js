@@ -208,8 +208,12 @@ function MainApp() {
     }
   };
 
-  // Kapsül silindiğinde
+  // Kapsül silindiğinde (Sadece kapsülün sahibi silebilir)
   const handleDeleteCapsule = async (capsuleId) => {
+    const target = capsulesList.find((c) => c.id === capsuleId);
+    if (!target || !currentUser?.id || target.author?.id !== currentUser.id) {
+      return;
+    }
     setCapsulesList((prev) => prev.filter((c) => c.id !== capsuleId));
     if (selectedCapsule && selectedCapsule.id === capsuleId) {
       setSelectedCapsule(null);

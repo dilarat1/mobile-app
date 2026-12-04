@@ -114,7 +114,7 @@ export default function CapsuleDetailModal({
           <Text style={styles.topBarTitle} numberOfLines={1}>
             {capsule.title}
           </Text>
-          {onDelete ? (
+          {onDelete && currentUser?.id && capsule.author?.id === currentUser.id ? (
             <TouchableOpacity
               style={{ width: 70, alignItems: 'flex-end' }}
               onPress={() => onDelete(capsule.id)}

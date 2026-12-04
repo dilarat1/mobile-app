@@ -26,6 +26,9 @@ export default function CapsuleCard({
   const [isExpanded, setIsExpanded] = useState(capsule.isUnlocked);
 
   const unlocked = isUnlocked || capsule.isUnlocked;
+  const isOwner = Boolean(
+    currentUser?.id && capsule.author?.id && currentUser.id === capsule.author.id
+  );
 
   // Kilit açma butonu tıklama mantığı
   const handleUnlockPress = async () => {
@@ -130,7 +133,7 @@ export default function CapsuleCard({
           </Text>
         </View>
 
-        {onDelete && (
+        {onDelete && isOwner && (
           <TouchableOpacity
             style={{ marginLeft: 8, padding: 4 }}
             onPress={() => onDelete(capsule.id)}
