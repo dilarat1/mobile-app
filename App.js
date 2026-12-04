@@ -441,7 +441,9 @@ function MainApp() {
         {/* 1. SEKME: AKIŞ */}
         {currentTab === 'feed' && (
           <FeedScreen
-            capsules={liveCapsulesList.filter((c) => c.visibility !== 'inbox')}
+            capsules={liveCapsulesList.filter(
+              (c) => c.visibility !== 'inbox' && c.isPublic !== false
+            )}
             currentUser={currentUser}
             unreadNotificationsCount={unreadNotificationsCount}
             onOpenNotifications={() => setShowNotifications(true)}

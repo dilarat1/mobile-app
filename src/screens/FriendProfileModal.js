@@ -68,16 +68,11 @@ export default function FriendProfileModal({
 
   // Arkadaşın yalnızca Ana Akış'ta paylaştığı veya kullanıcının ortak olduğu kapsülleri göster
   const visibleCapsules = capsules.filter((c) => {
+    if (c.visibility === 'inbox' || c.isPublic === false) return false;
     const isByFriend =
       (c.author?.id && friend.id && c.author.id === friend.id) ||
       (c.author?.name && friend.name && c.author.name === friend.name);
-    if (!isByFriend) return false;
-    if (c.visibility !== 'inbox') return true;
-    const isCollab =
-      Array.isArray(c.collaboratorIds) &&
-      currentUser?.id &&
-      c.collaboratorIds.includes(currentUser.id);
-    return isCollab || isSelf;
+    return isByFriend;
   });
 
   const unlockedCount = visibleCapsules.filter((c) => c.isUnlocked).length;
