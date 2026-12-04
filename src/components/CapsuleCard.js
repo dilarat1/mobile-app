@@ -4,10 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { isTimeReached, formatRemainingTime, checkLocationLock } from '../utils/lockUtils';
 import LockBadges from './LockBadges';
-import InstaxFrame from './InstaxFrame';
-import CassettePlayer from './CassettePlayer';
-import PostItNote from './PostItNote';
-import VideoMemoryCard from './VideoMemoryCard';
+import VisionBoardGrid from './VisionBoardGrid';
 
 export default function CapsuleCard({
   capsule,
@@ -217,7 +214,7 @@ export default function CapsuleCard({
           </View>
         </View>
       ) : (
-        // KİLİDİ AÇILMIŞ KOMPAKT SCRAPBOOK ÖNİZLEMESİ
+        // KİLİDİ AÇILMIŞ TEK BAKIŞTA VISION BOARD DÜZENİ
         <View style={styles.unlockedScrapbookArea}>
           <View style={styles.scrapbookBanner}>
             <Text style={styles.scrapbookBannerText}>
@@ -225,78 +222,12 @@ export default function CapsuleCard({
             </Text>
           </View>
 
-          {capsule.memories && capsule.memories.length > 0 ? (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={{ width: '100%' }}
-              contentContainerStyle={{ alignItems: 'center', paddingHorizontal: 4, gap: 10 }}
-            >
-              {capsule.memories.map((mem) => {
-                if (mem.type === 'polaroid') {
-                  return (
-                    <InstaxFrame
-                      key={mem.id}
-                      image={mem.image}
-                      caption={mem.caption}
-                      date={mem.date}
-                      author={mem.author || capsule.author?.name}
-                      rotation={mem.rotation}
-                      tapeColor={mem.tapeColor}
-                      compact
-                    />
-                  );
-                }
-                if (mem.type === 'video') {
-                  return (
-                    <VideoMemoryCard
-                      key={mem.id}
-                      uri={mem.uri}
-                      caption={mem.caption}
-                      date={mem.date}
-                      author={mem.author || capsule.author?.name}
-                      tapeColor={mem.tapeColor}
-                    />
-                  );
-                }
-                if (mem.type === 'cassette') {
-                  return (
-                    <CassettePlayer
-                      key={mem.id}
-                      title={mem.title}
-                      duration={mem.duration}
-                      author={mem.author || capsule.author?.name}
-                      audioUri={mem.audioUri}
-                      embedUrl={mem.embedUrl}
-                      externalUrl={mem.externalUrl}
-                      platform={mem.platform}
-                      coverUrl={mem.coverUrl}
-                    />
-                  );
-                }
-                if (mem.type === 'postit') {
-                  return (
-                    <View key={mem.id} style={{ width: 215 }}>
-                      <PostItNote
-                        content={mem.content}
-                        author={mem.author || capsule.author?.name}
-                        color={mem.color}
-                        pinColor={mem.pinColor}
-                      />
-                    </View>
-                  );
-                }
-                return null;
-              })}
-            </ScrollView>
-          ) : (
-            <PostItNote
-              content={capsule.description || capsule.title}
-              author={capsule.author?.name}
-              color="#FFF6D1"
-              pinColor={colors.pinRed}
-            />
-          )}
+          <VisionBoardGrid
+            memories={capsule.memories}
+            fallbackAuthor={capsule.author?.name}
+            fallbackTitle={capsule.title}
+            fallbackDescription={capsule.description}
+          />
         </View>
       )}
 
