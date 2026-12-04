@@ -516,8 +516,8 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
       return;
     }
 
-    if (destination === 'inbox' && taggedUsers.length < 2 && isGroup) {
-      setFormError('Grup kapsülü için en az bir kayıtlı arkadaşını etiketlemelisin.');
+    if (destination === 'inbox' && taggedUsers.length < 2) {
+      setFormError('Gizli Mesaj Kutusu kapsülü için en az bir arkadaşını seçmelisin.');
       return;
     }
 
@@ -837,23 +837,34 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
             numberOfLines={3}
           />
 
-          {/* Arkadaş Etiketleme (Sadece Kayıtlı Hesaplar) */}
-          <View style={styles.switchRow}>
-            <View style={styles.switchTextCol}>
-              <Text style={styles.switchTitle}>Arkadaş Etiketle / Grup Kapsülü</Text>
-              <Text style={styles.switchSub}>
-                Sadece TimeCapsule hesabı olan kayıtlı kişileri etiketleyebilirsin.
-              </Text>
+          {/* Arkadaş Etiketleme (Akış'ta Grup Kapsülü veya Mesaj Kutusu'nda Gizli Alıcı Seçimi) */}
+          {destination === 'feed' ? (
+            <View style={styles.switchRow}>
+              <View style={styles.switchTextCol}>
+                <Text style={styles.switchTitle}>Grup Kapsülü (Akışta Ortak Paylaş)</Text>
+                <Text style={styles.switchSub}>
+                  Normal veya grup kapsülü olarak Ana Akış'ta paylaşabilirsin.
+                </Text>
+              </View>
+              <Switch
+                value={isGroup}
+                onValueChange={setIsGroup}
+                trackColor={{ false: '#D4C6B6', true: colors.burgundy }}
+                thumbColor={isGroup ? colors.parchment : '#F4F3F4'}
+              />
             </View>
-            <Switch
-              value={isGroup}
-              onValueChange={setIsGroup}
-              trackColor={{ false: '#D4C6B6', true: colors.burgundy }}
-              thumbColor={isGroup ? colors.parchment : '#F4F3F4'}
-            />
-          </View>
+          ) : (
+            <View style={[styles.switchRow, { borderTopWidth: 1, borderTopColor: '#EFE7DA', paddingTop: 10 }]}>
+              <View style={styles.switchTextCol}>
+                <Text style={styles.switchTitle}>Gizli Mesaj Alıcıları</Text>
+                <Text style={styles.switchSub}>
+                  Bu kapsül Ana Akış'a düşmez; yalnızca seçtiğin kişiler Kutum sekmesinde görür.
+                </Text>
+              </View>
+            </View>
+          )}
 
-          {isGroup && (
+          {(isGroup || destination === 'inbox') && (
             <View style={styles.groupAddArea}>
               {friends.length > 0 && (
                 <View style={{ marginBottom: 10 }}>

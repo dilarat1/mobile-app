@@ -7,78 +7,85 @@ import {
   StyleSheet,
   Image,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import GinghamHeader from '../components/GinghamHeader';
 
-export default function InboxScreen({ capsules, currentUser, onSelectCapsule, onLogout }) {
-  const [activeTab, setActiveTab] = useState('group'); // 'group' or 'solo'
+export default function InboxScreen({
+  capsules = [],
+  currentUser,
+  onSelectCapsule,
+  onNavigateToCreate,
+}) {
+  const [activeTab, setActiveTab] = useState('received'); // 'received' | 'sent'
 
-  // Kullanıcının grupları ve kişisel kapsülleri
-  const groupCapsules = (capsules || []).filter((c) => c.isGroup);
-  const soloCapsules = (capsules || []).filter((c) => !c.isGroup);
+  const receivedCapsules = capsules.filter(
+    (c) => c.author?.id !== currentUser?.id
+  );
+  const sentCapsules = capsules.filter(
+    (c) => c.author?.id === currentUser?.id
+  );
 
-  const displayedCapsules = activeTab === 'group' ? groupCapsules : soloCapsules;
+  const displayedCapsules =
+    activeTab === 'received' ? receivedCapsules : sentCapsules;
 
   return (
     <View style={styles.container}>
       <GinghamHeader
-        title="Özelim & Grup Kutusu"
-        subtitle="💌 Sana ve gruplarına mühürlenen hatıralar 💌"
+        title="Kutum"
+        subtitle="Yalnızca Gönderen ve Seçilen Kişilere Özel"
       />
 
-      {/* Aktif Kullanıcı & Çıkış Çubuğu */}
-      {currentUser && (
-        <View style={styles.accountBar}>
-          <View style={styles.accountInfo}>
-            <Image source={{ uri: currentUser.avatar }} style={styles.accountAvatar} />
-            <View>
-              <Text style={styles.accountName}>{currentUser.name}</Text>
-              <Text style={styles.accountId}>
-                {currentUser.email || currentUser.identifier}
-                {currentUser.phoneDisplay ? ` • ${currentUser.phoneDisplay}` : ''}
-              </Text>
-            </View>
-          </View>
-          {onLogout && (
-            <TouchableOpacity style={styles.logoutBtn} onPress={onLogout}>
-              <Text style={styles.logoutBtnText}>Çıkış Yap</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-      )}
+      {/* Gizlilik Bilgi Şeridi */}
+      <View style={styles.privacyBanner}>
+        <Ionicons name="lock-closed" size={14} color={colors.burgundy} />
+        <Text style={styles.privacyBannerText}>
+          Buradaki kapsüller Ana Akış'ta görünmez; sadece gönderen ve seçilen alıcılar görebilir.
+        </Text>
+      </View>
 
-      {/* İki Sekmeli Seçici (Grup vs Kişisel) */}
+      {/* İki Sekmeli Seçici (Gelenler / Gönderdiklerim) */}
       <View style={styles.tabSelector}>
         <TouchableOpacity
-          style={[styles.tabItem, activeTab === 'group' && styles.tabItemActive]}
-          onPress={() => setActiveTab('group')}
+          style={[styles.tabItem, activeTab === 'received' && styles.tabItemActive]}
+          onPress={() => setActiveTab('received')}
         >
+          <Ionicons
+            name="mail-unread-outline"
+            size={14}
+            color={activeTab === 'received' ? '#FFFFFF' : colors.textSecondary}
+          />
           <Text
             style={[
               styles.tabItemText,
-              activeTab === 'group' && styles.tabItemTextActive,
+              activeTab === 'received' && styles.tabItemTextActive,
             ]}
           >
-            👥 Grup Kapsüllerim ({groupCapsules.length})
+            Gelenler ({receivedCapsules.length})
           </Text>
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={[styles.tabItem, activeTab === 'solo' && styles.tabItemActive]}
-          onPress={() => setActiveTab('solo')}
+          style={[styles.tabItem, activeTab === 'sent' && styles.tabItemActive]}
+          onPress={() => setActiveTab('sent')}
         >
+          <Ionicons
+            name="paper-plane-outline"
+            size={14}
+            color={activeTab === 'sent' ? '#FFFFFF' : colors.textSecondary}
+          />
           <Text
             style={[
               styles.tabItemText,
-              activeTab === 'solo' && styles.tabItemTextActive,
+              activeTab === 'sent' && styles.tabItemTextActive,
             ]}
           >
-            💌 Kişisel Mühürlerim ({soloCapsules.length})
+            Gönderdiklerim ({sentCapsules.length})
           </Text>
         </TouchableOpacity>
       </View>
 
-      {/* Kapsül Kartları Listesi */}
+      {/* Gizli Kapsül Kartları Listesi */}
       <FlatList
         data={displayedCapsules}
         keyExtractor={(item) => item.id}
@@ -90,14 +97,13 @@ export default function InboxScreen({ capsules, currentUser, onSelectCapsule, on
             onPress={() => onSelectCapsule && onSelectCapsule(item)}
             activeOpacity={0.8}
           >
-            {/* Üst Washi Bant */}
             <View style={styles.washiTop} />
 
             <View style={styles.cardHeader}>
               <Image source={{ uri: item.author.avatar }} style={styles.avatar} />
               <View style={styles.authorCol}>
                 <Text style={styles.authorName}>{item.author.name}</Text>
-                <Text style={styles.createdDate}>{item.createdAt} oluşturuldu</Text>
+                <Text style={styles.createdDate}>{item.createdAt}</Text>
               </View>
               <View
                 style={[
@@ -105,13 +111,18 @@ export default function InboxScreen({ capsules, currentUser, onSelectCapsule, on
                   item.isUnlocked ? styles.unlockedBadge : styles.lockedBadge,
                 ]}
               >
+                <Ionicons
+                  name={item.isUnlocked ? 'lock-open-outline' : 'lock-closed-outline'}
+                  size={12}
+                  color={item.isUnlocked ? '#2E7D32' : colors.burgundy}
+                />
                 <Text
                   style={[
                     styles.statusBadgeText,
                     item.isUnlocked ? styles.unlockedBadgeText : styles.lockedBadgeText,
                   ]}
                 >
-                  {item.isUnlocked ? '🎉 Açıldı' : '🔒 Mühürlü'}
+                  {item.isUnlocked ? 'Açıldı' : 'Mühürlü'}
                 </Text>
               </View>
             </View>
@@ -121,29 +132,22 @@ export default function InboxScreen({ capsules, currentUser, onSelectCapsule, on
               {item.description}
             </Text>
 
-            {/* Grup Ortakları veya Kilit İpucu Bilgisi */}
-            {item.isGroup ? (
-              <View style={styles.groupInfoRow}>
-                <Text style={styles.groupMembersLabel}>
-                  👥 Katılımcılar ({item.collaboratorCount} kişi):
-                </Text>
-                <Text style={styles.groupMembersText} numberOfLines={1}>
-                  {item.collaborators ? item.collaborators.join(', ') : 'Grup üyeleri'}
-                </Text>
-              </View>
-            ) : (
-              <View style={styles.groupInfoRow}>
-                <Text style={styles.groupMembersLabel}>🔒 Gizlilik:</Text>
-                <Text style={styles.groupMembersText}>Sadece sana özel gizli mektup</Text>
-              </View>
-            )}
+            <View style={styles.groupInfoRow}>
+              <Ionicons name="people-outline" size={14} color={colors.burgundyDark} />
+              <Text style={styles.groupMembersText} numberOfLines={1}>
+                {item.collaborators && item.collaborators.length > 0
+                  ? item.collaborators.join(', ')
+                  : 'Özel alıcı'}
+              </Text>
+            </View>
 
-            {/* Alt Kilit Özeti ve Aç/İncele Butonu */}
             <View style={styles.cardFooter}>
               <Text style={styles.footerLockText}>
-                {item.locks.time?.enabled && `⏳ ${item.locks.time.label}`}
-                {item.locks.location?.enabled && ` • 📍 ${item.locks.location.name.split('/')[0]}`}
-                {item.locks.riddle?.enabled && ' • 🧩 Şifreli'}
+                {item.locks?.time?.enabled ? item.locks.time.label : 'Zaman kilitsiz'}
+                {item.locks?.location?.enabled
+                  ? ` • ${item.locks.location.name.split('/')[0]}`
+                  : ''}
+                {item.locks?.riddle?.enabled ? ' • Şifreli' : ''}
               </Text>
               <Text style={styles.examineText}>Detay & Aç →</Text>
             </View>
@@ -151,11 +155,24 @@ export default function InboxScreen({ capsules, currentUser, onSelectCapsule, on
         )}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyIcon}>📭</Text>
-            <Text style={styles.emptyTitle}>Henüz Kapsülün Yok</Text>
-            <Text style={styles.emptySub}>
-              "Kapsül Yap" sekmesinden yeni bir hatıra oluşturabilir veya arkadaşlarını davet edebilirsin.
+            <Ionicons name="mail-open-outline" size={36} color={colors.burgundy} />
+            <Text style={styles.emptyTitle}>
+              {activeTab === 'received'
+                ? 'Sana Gelen Gizli Kapsül Yok'
+                : 'Henüz Gizli Kapsül Göndermedin'}
             </Text>
+            <Text style={styles.emptySub}>
+              Oluştur ekranından Yayın Yeri olarak "Mesaj Kutusu" seçip arkadaşlarına sadece onların görebileceği gizli kapsüller gönderebilirsin.
+            </Text>
+            {onNavigateToCreate && (
+              <TouchableOpacity
+                style={styles.emptyCtaBtn}
+                onPress={onNavigateToCreate}
+              >
+                <Ionicons name="add-circle-outline" size={16} color="#FFF" />
+                <Text style={styles.emptyCtaText}>Gizli Kapsül Oluştur</Text>
+              </TouchableOpacity>
+            )}
           </View>
         }
       />
@@ -168,10 +185,29 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
+  privacyBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginHorizontal: 16,
+    marginTop: 10,
+    backgroundColor: '#FFFDF6',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  privacyBannerText: {
+    flex: 1,
+    fontSize: 11,
+    color: colors.textSecondary,
+    lineHeight: 15,
+  },
   tabSelector: {
     flexDirection: 'row',
     marginHorizontal: 16,
-    marginVertical: 12,
+    marginVertical: 10,
     backgroundColor: colors.parchment,
     borderRadius: 14,
     padding: 4,
@@ -180,8 +216,11 @@ const styles = StyleSheet.create({
   },
   tabItem: {
     flex: 1,
+    flexDirection: 'row',
+    gap: 5,
     paddingVertical: 8,
     alignItems: 'center',
+    justifyContent: 'center',
     borderRadius: 10,
   },
   tabItemActive: {
@@ -215,14 +254,15 @@ const styles = StyleSheet.create({
   },
   washiTop: {
     position: 'absolute',
-    top: -7,
-    left: 20,
-    width: 48,
-    height: 14,
-    backgroundColor: colors.washiCheck,
+    top: -8,
+    left: '40%',
+    width: 60,
+    height: 15,
+    backgroundColor: colors.washiRose,
     borderRadius: 2,
+    opacity: 0.85,
     borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.06)',
+    borderColor: 'rgba(0,0,0,0.05)',
   },
   cardHeader: {
     flexDirection: 'row',
@@ -238,11 +278,11 @@ const styles = StyleSheet.create({
     borderColor: colors.burgundy,
   },
   authorCol: {
-    marginLeft: 8,
     flex: 1,
+    marginLeft: 10,
   },
   authorName: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '700',
     color: colors.textPrimary,
   },
@@ -251,28 +291,31 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
   },
   statusBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 10,
     borderWidth: 1,
   },
   lockedBadge: {
-    backgroundColor: '#F7EDEE',
-    borderColor: '#E6C4C8',
-  },
-  lockedBadgeText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: colors.burgundy,
+    backgroundColor: '#F6E6E7',
+    borderColor: '#E5B8BE',
   },
   unlockedBadge: {
-    backgroundColor: '#EDF7EE',
-    borderColor: '#BFE4C3',
+    backgroundColor: '#E6F5E8',
+    borderColor: '#B3DFB8',
+  },
+  statusBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+  },
+  lockedBadgeText: {
+    color: colors.burgundy,
   },
   unlockedBadgeText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#246132',
+    color: '#2E7D32',
   },
   cardTitle: {
     fontSize: 15,
@@ -284,108 +327,77 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.textSecondary,
     lineHeight: 17,
-    marginBottom: 8,
+    marginBottom: 10,
   },
   groupInfoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     backgroundColor: colors.parchment,
     borderRadius: 8,
-    padding: 8,
-    marginBottom: 8,
-  },
-  groupMembersLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: colors.burgundyDark,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginBottom: 10,
   },
   groupMembersText: {
     fontSize: 11,
     color: colors.textSecondary,
-    marginTop: 2,
+    flex: 1,
   },
   cardFooter: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 8,
+    alignItems: 'center',
     borderTopWidth: 1,
-    borderTopColor: '#EFE7DA',
+    borderTopColor: '#F0EAE0',
+    paddingTop: 8,
   },
   footerLockText: {
-    fontSize: 10,
+    fontSize: 10.5,
     color: colors.textMuted,
     flex: 1,
   },
   examineText: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '800',
     color: colors.burgundy,
   },
   emptyContainer: {
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 60,
-  },
-  emptyIcon: {
-    fontSize: 48,
-    marginBottom: 10,
+    paddingVertical: 44,
+    paddingHorizontal: 20,
+    backgroundColor: colors.cardBg,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: colors.cardBorder,
+    marginTop: 8,
   },
   emptyTitle: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '800',
     color: colors.burgundyDark,
+    marginTop: 10,
+    marginBottom: 6,
   },
   emptySub: {
     fontSize: 12,
-    color: colors.textMuted,
+    color: colors.textSecondary,
     textAlign: 'center',
-    paddingHorizontal: 30,
-    marginTop: 4,
+    lineHeight: 18,
+    marginBottom: 14,
   },
-  accountBar: {
+  emptyCtaBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: colors.cardBg,
-    marginHorizontal: 16,
-    marginTop: 12,
-    paddingHorizontal: 12,
+    gap: 6,
+    backgroundColor: colors.burgundy,
+    paddingHorizontal: 16,
     paddingVertical: 10,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
+    borderRadius: 12,
   },
-  accountInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  accountAvatar: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    borderWidth: 1.5,
-    borderColor: colors.burgundy,
-  },
-  accountName: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: colors.burgundyDark,
-  },
-  accountId: {
-    fontSize: 10,
-    color: colors.textMuted,
-  },
-  logoutBtn: {
-    backgroundColor: '#F7EDEE',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#E5B8BE',
-  },
-  logoutBtnText: {
-    fontSize: 11,
+  emptyCtaText: {
+    color: '#FFF',
+    fontSize: 12.5,
     fontWeight: '700',
-    color: colors.burgundy,
   },
 });

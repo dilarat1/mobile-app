@@ -335,13 +335,21 @@ function MainApp() {
           />
         )}
 
-        {/* 4. SEKME: KUTUM (Özel & Grup Kapsülleri) */}
+        {/* 4. SEKME: KUTUM (Gizli Kapsüller — Sadece Gönderen ve Seçilen Alıcılar Görür) */}
         {currentTab === 'inbox' && (
           <InboxScreen
-            capsules={capsulesList.filter((c) => c.visibility === 'inbox' || c.isGroup)}
+            capsules={capsulesList.filter((c) => {
+              if (c.visibility !== 'inbox') return false;
+              const uid = currentUser?.id;
+              if (!uid) return false;
+              const isSender = c.author?.id === uid;
+              const isRecipient =
+                Array.isArray(c.collaboratorIds) && c.collaboratorIds.includes(uid);
+              return isSender || isRecipient;
+            })}
             currentUser={currentUser}
             onSelectCapsule={(cap) => setSelectedCapsule(cap)}
-            onLogout={handleLogout}
+            onNavigateToCreate={() => setCurrentTab('create')}
           />
         )}
 
