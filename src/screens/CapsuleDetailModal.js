@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -10,11 +10,27 @@ import {
   TextInput,
   Image,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
 import { colors } from '../theme/colors';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { toPersistentImageUri } from '../utils/mediaUtils';
+import {
+  useAudioRecorder,
+  RecordingPresets,
+  requestRecordingPermissionsAsync,
+  setAudioModeAsync,
+} from 'expo-audio';
+import {
+  toPersistentImageUri,
+  fileToDataUrl,
+  formatAudioSeconds,
+  pickAudioFile,
+  nativeAudioFileToDataUrl,
+  parseMusicLink,
+  searchSongsCatalog,
+  resolveMusicLinkDetails,
+} from '../utils/mediaUtils';
 import { isTimeReached, formatRemainingTime, checkLocationLock } from '../utils/lockUtils';
 import LockBadges from '../components/LockBadges';
 import InstaxFrame from '../components/InstaxFrame';
@@ -41,6 +57,30 @@ export default function CapsuleDetailModal({
   const [newPickedImages, setNewPickedImages] = useState([]);
   const [newPhotoCaption, setNewPhotoCaption] = useState('');
   const [newPostItText, setNewPostItText] = useState('');
+
+  // Grup ses / müzik ekleme state'leri
+  const [newAudioUri, setNewAudioUri] = useState(null);
+  const [newAudioDuration, setNewAudioDuration] = useState('00:15');
+  const [newAudioTitle, setNewAudioTitle] = useState('');
+  const [newSongCover, setNewSongCover] = useState(null);
+  const [newMusicEmbed, setNewMusicEmbed] = useState(null);
+  const [songQuery, setSongQuery] = useState('');
+  const [songResults, setSongResults] = useState([]);
+  const [isSearchingSongs, setIsSearchingSongs] = useState(false);
+  const [isRecordingAudio, setIsRecordingAudio] = useState(false);
+  const [recordingSec, setRecordingSec] = useState(0);
+  const [audioError, setAudioError] = useState('');
+  const mediaRecorderRef = useRef(null);
+  const audioChunksRef = useRef([]);
+  const recordTimerRef = useRef(null);
+  const recordingSecRef = useRef(0);
+  const nativeRecorder = useAudioRecorder(RecordingPresets.LOW_QUALITY);
+
+  useEffect(() => {
+    return () => {
+      if (recordTimerRef.current) clearInterval(recordTimerRef.current);
+    };
+  }, []);
 
   if (!capsule) return null;
 
@@ -142,9 +182,209 @@ export default function CapsuleDetailModal({
     }
   };
 
-  // Grup katılımcısının yeni anısını (Fotoğraf + Post-it) kaydetme
+  // Grup katılımcısı için mikrofonla canlı ses kaydı
+  const handleToggleGroupRecord = async () => {
+    setAudioError('');
+    if (isRecordingAudio) {
+      if (recordTimerRef.current) {
+        clearInterval(recordTimerRef.current);
+        recordTimerRef.current = null;
+      }
+      setIsRecordingAudio(false);
+      if (Platform.OS === 'web') {
+        if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+          mediaRecorderRef.current.stop();
+        }
+        return;
+      }
+      try {
+        await nativeRecorder.stop();
+        await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+        const uri = nativeRecorder.uri;
+        if (uri) {
+          const dataUrl = await nativeAudioFileToDataUrl(uri);
+          setNewAudioUri(dataUrl || uri);
+          setNewAudioDuration(formatAudioSeconds(Math.max(1, recordingSecRef.current)));
+          setNewSongCover(null);
+          setNewMusicEmbed(null);
+        }
+      } catch (e) {
+        setAudioError('Ses kaydı tamamlanamadı.');
+      }
+      return;
+    }
+
+    if (Platform.OS !== 'web') {
+      try {
+        const perm = await requestRecordingPermissionsAsync();
+        if (!perm.granted) {
+          setAudioError('Mikrofon izni verilmedi.');
+          return;
+        }
+        await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+        await nativeRecorder.prepareToRecordAsync();
+        nativeRecorder.record();
+        recordingSecRef.current = 0;
+        setRecordingSec(0);
+        setIsRecordingAudio(true);
+        recordTimerRef.current = setInterval(async () => {
+          recordingSecRef.current += 1;
+          setRecordingSec(recordingSecRef.current);
+          if (recordingSecRef.current >= 45) {
+            clearInterval(recordTimerRef.current);
+            recordTimerRef.current = null;
+            setIsRecordingAudio(false);
+            try {
+              await nativeRecorder.stop();
+              await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+              const uri = nativeRecorder.uri;
+              if (uri) {
+                const dataUrl = await nativeAudioFileToDataUrl(uri);
+                setNewAudioUri(dataUrl || uri);
+                setNewAudioDuration(formatAudioSeconds(recordingSecRef.current));
+              }
+            } catch (e) {
+              // ignore
+            }
+          }
+        }, 1000);
+      } catch (e) {
+        setAudioError('Mikrofon başlatılamadı.');
+      }
+      return;
+    }
+
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices ||
+      !navigator.mediaDevices.getUserMedia
+    ) {
+      setAudioError('Tarayıcıda mikrofon erişimi desteklenmiyor.');
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const options =
+        typeof MediaRecorder !== 'undefined' &&
+        MediaRecorder.isTypeSupported &&
+        MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+          ? { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 32000 }
+          : { audioBitsPerSecond: 32000 };
+      const recorder = new MediaRecorder(stream, options);
+      audioChunksRef.current = [];
+      recordingSecRef.current = 0;
+      setRecordingSec(0);
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) audioChunksRef.current.push(e.data);
+      };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(audioChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+        const dataUrl = await fileToDataUrl(blob);
+        if (dataUrl) {
+          setNewAudioUri(dataUrl);
+          setNewAudioDuration(formatAudioSeconds(Math.max(1, recordingSecRef.current)));
+          setNewSongCover(null);
+          setNewMusicEmbed(null);
+        }
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setIsRecordingAudio(true);
+      recordTimerRef.current = setInterval(() => {
+        recordingSecRef.current += 1;
+        setRecordingSec(recordingSecRef.current);
+        if (recordingSecRef.current >= 45 && recorder.state === 'recording') {
+          clearInterval(recordTimerRef.current);
+          recordTimerRef.current = null;
+          recorder.stop();
+          setIsRecordingAudio(false);
+        }
+      }, 1000);
+    } catch (e) {
+      setAudioError('Mikrofon izni verilmedi veya ses dosyası seçin.');
+    }
+  };
+
+  const handlePickGroupAudioFile = async () => {
+    setAudioError('');
+    const picked = await pickAudioFile();
+    if (picked && picked.uri) {
+      setNewAudioUri(picked.uri);
+      setNewAudioDuration(picked.duration || '00:30');
+      setNewSongCover(null);
+      setNewMusicEmbed(null);
+      if (!newAudioTitle.trim() && picked.fileName) {
+        setNewAudioTitle(picked.fileName);
+      }
+    }
+  };
+
+  const handleSearchGroupMusic = async () => {
+    setAudioError('');
+    const q = songQuery.trim();
+    if (!q) return;
+    const parsedLink = parseMusicLink(q);
+    if (parsedLink) {
+      setIsSearchingSongs(true);
+      try {
+        setNewMusicEmbed(parsedLink);
+        setSongResults([]);
+        const details = await resolveMusicLinkDetails(parsedLink);
+        if (details) {
+          setNewAudioUri(details.audioUri || null);
+          setNewAudioDuration(details.duration || '00:30');
+          setNewSongCover(details.coverUrl || null);
+          setNewAudioTitle(details.title || `${parsedLink.label} Şarkısı`);
+        } else {
+          setNewAudioUri(null);
+          setNewSongCover(null);
+          if (!newAudioTitle.trim()) setNewAudioTitle(`${parsedLink.label} Şarkısı`);
+        }
+        setSongQuery('');
+      } finally {
+        setIsSearchingSongs(false);
+      }
+      return;
+    }
+
+    setIsSearchingSongs(true);
+    try {
+      const results = await searchSongsCatalog(q);
+      setSongResults(results);
+      if (results.length === 0) setAudioError('Şarkı bulunamadı.');
+    } finally {
+      setIsSearchingSongs(false);
+    }
+  };
+
+  const resetGroupAddModal = () => {
+    setNewPickedImages([]);
+    setNewPhotoCaption('');
+    setNewPostItText('');
+    setNewAudioUri(null);
+    setNewAudioDuration('00:15');
+    setNewAudioTitle('');
+    setNewSongCover(null);
+    setNewMusicEmbed(null);
+    setSongQuery('');
+    setSongResults([]);
+    setAudioError('');
+    setShowAddMemoryModal(false);
+  };
+
+  // Grup katılımcısının yeni anısını (Fotoğraf + Ses/Müzik + Post-it) kaydetme
   const handleSaveGroupMemory = async () => {
-    if (newPickedImages.length === 0 && !newPostItText.trim()) return;
+    if (
+      newPickedImages.length === 0 &&
+      !newPostItText.trim() &&
+      !newAudioUri &&
+      !newMusicEmbed &&
+      !newAudioTitle.trim()
+    ) {
+      return;
+    }
 
     const todayStr = new Date().toLocaleDateString('tr-TR', {
       day: 'numeric',
@@ -166,6 +406,23 @@ export default function CapsuleDetailModal({
       });
     });
 
+    if (newAudioUri || newMusicEmbed || newAudioTitle.trim()) {
+      itemsToAdd.push({
+        id: `mem_${Date.now()}_grp_aud`,
+        type: 'cassette',
+        title:
+          newAudioTitle.trim() ||
+          (newMusicEmbed ? `${newMusicEmbed.label} Şarkısı` : 'Sesli Anı Kaydı'),
+        duration: newAudioDuration || '00:30',
+        author: authorLabel,
+        audioUri: newAudioUri || null,
+        embedUrl: newMusicEmbed?.embedUrl || null,
+        externalUrl: newMusicEmbed?.externalUrl || null,
+        platform: newMusicEmbed?.platform || null,
+        coverUrl: newSongCover || null,
+      });
+    }
+
     if (newPostItText.trim()) {
       itemsToAdd.push({
         id: `mem_${Date.now()}_grp_not`,
@@ -186,10 +443,7 @@ export default function CapsuleDetailModal({
       );
     }
 
-    setNewPickedImages([]);
-    setNewPhotoCaption('');
-    setNewPostItText('');
-    setShowAddMemoryModal(false);
+    resetGroupAddModal();
   };
 
   const content = (
@@ -471,88 +725,203 @@ export default function CapsuleDetailModal({
           <View style={{ height: 40 }} />
         </ScrollView>
 
-        {/* Grup Katılımcısı İçin Anı Ekleme Modalı */}
+        {/* Grup Katılımcısı İçin Anı Ekleme Modalı (Fotoğraf + Ses/Müzik + Post-it) */}
         {showAddMemoryModal && (
           <View style={styles.newMemoryModalOverlay}>
-            <View style={styles.newMemoryModalCard}>
-              <Text style={styles.newMemoryModalTitle}>
-                Grup Kapsülüne Anı Ekle
-              </Text>
-
-              <TouchableOpacity
-                style={styles.modalPickPhotoBtn}
-                onPress={handlePickGroupPhotos}
-              >
-                <Ionicons name="image-outline" size={16} color={colors.burgundy} />
-                <Text style={styles.modalPickPhotoText}>
-                  {newPickedImages.length > 0
-                    ? `Fotoğraf Ekle (Seçilen: ${newPickedImages.length})`
-                    : 'Galeriden Fotoğraf Seç (Çoklu)'}
+            <View style={[styles.newMemoryModalCard, { maxHeight: '85%' }]}>
+              <ScrollView showsVerticalScrollIndicator={false}>
+                <Text style={styles.newMemoryModalTitle}>
+                  Grup Kapsülüne Anı Ekle
                 </Text>
-              </TouchableOpacity>
 
-              {newPickedImages.length > 0 && (
-                <>
-                  <View style={styles.modalPhotosRow}>
-                    {newPickedImages.map((uri, idx) => (
-                      <View key={idx} style={styles.modalPhotoWrap}>
-                        <Image source={{ uri }} style={styles.modalPhotoThumb} />
-                        <TouchableOpacity
-                          style={styles.modalPhotoRemove}
-                          onPress={() =>
-                            setNewPickedImages((prev) =>
-                              prev.filter((_, i) => i !== idx)
-                            )
-                          }
-                        >
-                          <Ionicons
-                            name="close-circle"
-                            size={18}
-                            color={colors.burgundy}
-                          />
-                        </TouchableOpacity>
-                      </View>
+                {/* 1. FOTOĞRAF */}
+                <TouchableOpacity
+                  style={styles.modalPickPhotoBtn}
+                  onPress={handlePickGroupPhotos}
+                >
+                  <Ionicons name="image-outline" size={16} color={colors.burgundy} />
+                  <Text style={styles.modalPickPhotoText}>
+                    {newPickedImages.length > 0
+                      ? `Fotoğraf Ekle (Seçilen: ${newPickedImages.length})`
+                      : 'Fotoğraf Seç (Çoklu)'}
+                  </Text>
+                </TouchableOpacity>
+
+                {newPickedImages.length > 0 && (
+                  <>
+                    <View style={styles.modalPhotosRow}>
+                      {newPickedImages.map((uri, idx) => (
+                        <View key={idx} style={styles.modalPhotoWrap}>
+                          <Image source={{ uri }} style={styles.modalPhotoThumb} />
+                          <TouchableOpacity
+                            style={styles.modalPhotoRemove}
+                            onPress={() =>
+                              setNewPickedImages((prev) =>
+                                prev.filter((_, i) => i !== idx)
+                              )
+                            }
+                          >
+                            <Ionicons
+                              name="close-circle"
+                              size={18}
+                              color={colors.burgundy}
+                            />
+                          </TouchableOpacity>
+                        </View>
+                      ))}
+                    </View>
+                    <TextInput
+                      style={[styles.newMemoryInput, { height: 40, minHeight: 40, marginBottom: 10 }]}
+                      placeholder="Fotoğraf altı yazısı (isteğe bağlı)..."
+                      placeholderTextColor="#999"
+                      value={newPhotoCaption}
+                      onChangeText={setNewPhotoCaption}
+                    />
+                  </>
+                )}
+
+                {/* 2. SES / MÜZİK */}
+                <View style={{ flexDirection: 'row', gap: 6, marginBottom: 8 }}>
+                  <TouchableOpacity
+                    style={[
+                      styles.modalPickPhotoBtn,
+                      { flex: 1, marginBottom: 0 },
+                      isRecordingAudio && { backgroundColor: colors.burgundy, borderStyle: 'solid' },
+                    ]}
+                    onPress={handleToggleGroupRecord}
+                  >
+                    <Ionicons
+                      name={isRecordingAudio ? 'stop-circle' : 'mic-outline'}
+                      size={15}
+                      color={isRecordingAudio ? '#FFF' : colors.burgundy}
+                    />
+                    <Text
+                      style={[
+                        styles.modalPickPhotoText,
+                        { fontSize: 11 },
+                        isRecordingAudio && { color: '#FFF' },
+                      ]}
+                    >
+                      {isRecordingAudio
+                        ? `Bitir (${formatAudioSeconds(recordingSec)})`
+                        : 'Ses Kaydet'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[styles.modalPickPhotoBtn, { flex: 1, marginBottom: 0 }]}
+                    onPress={handlePickGroupAudioFile}
+                    disabled={isRecordingAudio}
+                  >
+                    <Ionicons name="folder-open-outline" size={15} color={colors.burgundy} />
+                    <Text style={[styles.modalPickPhotoText, { fontSize: 11 }]}>
+                      Ses Dosyası
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                <View style={{ flexDirection: 'row', gap: 6, marginBottom: 8 }}>
+                  <TextInput
+                    style={[
+                      styles.newMemoryInput,
+                      { flex: 1, height: 40, minHeight: 40, marginBottom: 0, backgroundColor: '#FFFDF9' },
+                    ]}
+                    placeholder="Şarkı ara veya Spotify/YouTube linki..."
+                    placeholderTextColor="#999"
+                    autoCapitalize="none"
+                    value={songQuery}
+                    onChangeText={setSongQuery}
+                    onSubmitEditing={handleSearchGroupMusic}
+                  />
+                  <TouchableOpacity
+                    style={{
+                      backgroundColor: colors.burgundy,
+                      borderRadius: 10,
+                      paddingHorizontal: 12,
+                      justifyContent: 'center',
+                    }}
+                    onPress={handleSearchGroupMusic}
+                    disabled={isSearchingSongs}
+                  >
+                    {isSearchingSongs ? (
+                      <ActivityIndicator size="small" color="#FFF" />
+                    ) : (
+                      <Text style={{ color: '#FFF', fontSize: 11, fontWeight: '700' }}>
+                        Bul
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+                </View>
+
+                {songResults.length > 0 && (
+                  <View style={{ marginBottom: 8, backgroundColor: '#FFFDF9', borderRadius: 8, borderWidth: 1, borderColor: colors.cardBorder }}>
+                    {songResults.map((song) => (
+                      <TouchableOpacity
+                        key={song.id}
+                        style={{ flexDirection: 'row', alignItems: 'center', padding: 6, gap: 8, borderBottomWidth: 1, borderBottomColor: '#F0E8DC' }}
+                        onPress={() => {
+                          setNewAudioUri(song.audioUri);
+                          setNewAudioDuration(song.duration || '00:30');
+                          setNewSongCover(song.coverUrl || null);
+                          setNewMusicEmbed(null);
+                          setNewAudioTitle(song.title);
+                          setSongResults([]);
+                          setSongQuery('');
+                        }}
+                      >
+                        {song.coverUrl ? (
+                          <Image source={{ uri: song.coverUrl }} style={{ width: 28, height: 28, borderRadius: 4 }} />
+                        ) : null}
+                        <Text style={{ flex: 1, fontSize: 11, fontWeight: '700', color: colors.textPrimary }} numberOfLines={1}>
+                          {song.title}
+                        </Text>
+                      </TouchableOpacity>
                     ))}
                   </View>
-                  <TextInput
-                    style={[styles.newMemoryInput, { height: 40, minHeight: 40, marginBottom: 10 }]}
-                    placeholder="Fotoğraf altı yazısı (isteğe bağlı)..."
-                    placeholderTextColor="#999"
-                    value={newPhotoCaption}
-                    onChangeText={setNewPhotoCaption}
-                  />
-                </>
-              )}
+                )}
 
-              <TextInput
-                style={styles.newMemoryInput}
-                placeholder="Grup kapsülüne Post-it notu yaz..."
-                placeholderTextColor="#999"
-                value={newPostItText}
-                onChangeText={setNewPostItText}
-                multiline
-                numberOfLines={3}
-              />
+                {audioError ? (
+                  <Text style={{ fontSize: 11, color: '#B3261E', marginBottom: 6 }}>{audioError}</Text>
+                ) : null}
 
-              <View style={styles.newMemoryBtnRow}>
-                <TouchableOpacity
-                  style={styles.newMemoryCancelBtn}
-                  onPress={() => {
-                    setNewPickedImages([]);
-                    setNewPhotoCaption('');
-                    setNewPostItText('');
-                    setShowAddMemoryModal(false);
-                  }}
-                >
-                  <Text style={styles.newMemoryCancelText}>İptal</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.newMemorySaveBtn}
-                  onPress={handleSaveGroupMemory}
-                >
-                  <Text style={styles.newMemorySaveText}>Kapsüle Ekle</Text>
-                </TouchableOpacity>
-              </View>
+                {(newAudioUri || newMusicEmbed) && (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#EDF7EE', padding: 8, borderRadius: 8, marginBottom: 8 }}>
+                    <Ionicons name="musical-notes" size={14} color="#215C32" />
+                    <Text style={{ flex: 1, fontSize: 11, fontWeight: '700', color: '#215C32' }} numberOfLines={1}>
+                      {newAudioTitle || 'Ses / Şarkı Eklendi'} ({newAudioDuration})
+                    </Text>
+                    <TouchableOpacity onPress={() => { setNewAudioUri(null); setNewMusicEmbed(null); setNewAudioTitle(''); }}>
+                      <Ionicons name="close-circle" size={16} color={colors.burgundy} />
+                    </TouchableOpacity>
+                  </View>
+                )}
+
+                {/* 3. POST-IT NOT */}
+                <TextInput
+                  style={styles.newMemoryInput}
+                  placeholder="Grup kapsülüne Post-it notu yaz..."
+                  placeholderTextColor="#999"
+                  value={newPostItText}
+                  onChangeText={setNewPostItText}
+                  multiline
+                  numberOfLines={3}
+                />
+
+                <View style={styles.newMemoryBtnRow}>
+                  <TouchableOpacity
+                    style={styles.newMemoryCancelBtn}
+                    onPress={resetGroupAddModal}
+                  >
+                    <Text style={styles.newMemoryCancelText}>İptal</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.newMemorySaveBtn}
+                    onPress={handleSaveGroupMemory}
+                  >
+                    <Text style={styles.newMemorySaveText}>Kapsüle Ekle</Text>
+                  </TouchableOpacity>
+                </View>
+              </ScrollView>
             </View>
           </View>
         )}
