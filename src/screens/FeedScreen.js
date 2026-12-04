@@ -15,6 +15,8 @@ import CapsuleCard from '../components/CapsuleCard';
 export default function FeedScreen({
   capsules = [],
   currentUser,
+  unreadNotificationsCount = 0,
+  onOpenNotifications,
   onNavigateToCreate,
   onSelectCapsule,
   onPressAuthor,
@@ -28,6 +30,24 @@ export default function FeedScreen({
       <GinghamHeader
         title="TimeCapsule"
         subtitle="Anılarını Kilitle, Zamanı Gelince Aç"
+        rightAction={
+          onOpenNotifications ? (
+            <TouchableOpacity
+              style={styles.bellBtn}
+              onPress={onOpenNotifications}
+              activeOpacity={0.75}
+            >
+              <Ionicons name="notifications-outline" size={20} color={colors.burgundyDark} />
+              {unreadNotificationsCount > 0 && (
+                <View style={styles.bellBadge}>
+                  <Text style={styles.bellBadgeText}>
+                    {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
+                  </Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          ) : null
+        }
       />
 
       {/* Instagram Tarzı Saf Kapsül Akışı */}
@@ -97,6 +117,27 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
+  },
+  bellBtn: {
+    padding: 4,
+    position: 'relative',
+  },
+  bellBadge: {
+    position: 'absolute',
+    top: -1,
+    right: -2,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#C62828',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+  },
+  bellBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 9.5,
+    fontWeight: '800',
   },
   listContent: {
     paddingTop: 12,

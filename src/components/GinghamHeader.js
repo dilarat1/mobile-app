@@ -3,7 +3,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 
-export default function GinghamHeader({ title, subtitle }) {
+export default function GinghamHeader({ title, subtitle, rightAction }) {
   const stripes = Array.from({ length: 18 });
 
   return (
@@ -42,12 +42,16 @@ export default function GinghamHeader({ title, subtitle }) {
           color={colors.goldStar}
           style={styles.goldStarLeft}
         />
-        <Ionicons
-          name="sparkles"
-          size={13}
-          color={colors.goldStar}
-          style={styles.goldStarRight}
-        />
+        {rightAction ? (
+          <View style={styles.rightActionSlot}>{rightAction}</View>
+        ) : (
+          <Ionicons
+            name="sparkles"
+            size={13}
+            color={colors.goldStar}
+            style={styles.goldStarRight}
+          />
+        )}
 
         <Text style={styles.titleText}>{title || 'TimeCapsule'}</Text>
         <Text style={styles.subtitleText}>
@@ -123,6 +127,12 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 10,
     right: 14,
+  },
+  rightActionSlot: {
+    position: 'absolute',
+    top: 8,
+    right: 10,
+    zIndex: 10,
   },
   titleText: {
     fontSize: 21,

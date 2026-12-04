@@ -8,6 +8,8 @@ import {
   StyleSheet,
   Image,
   ActivityIndicator,
+  Modal,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
@@ -24,7 +26,7 @@ export default function ProfileScreen({
   onUserUpdated,
   onLogout,
 }) {
-  const [activeTab, setActiveTab] = useState('archive'); // 'archive' | 'settings'
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [archiveFilter, setArchiveFilter] = useState('all'); // 'all' | 'locked' | 'unlocked'
 
   const [isEditingBio, setIsEditingBio] = useState(false);
@@ -140,11 +142,35 @@ export default function ProfileScreen({
     }
   };
 
+  const needsAttention = !currentUser?.username || !currentUser?.phone;
+
   return (
     <View style={styles.container}>
       <GinghamHeader
         title="Profilim"
-        subtitle="Kapsül Arşivin & Hesap Ayarların"
+        subtitle="Kapsül Arşivin & Anıların"
+        rightAction={
+          <TouchableOpacity
+            style={{ padding: 4, position: 'relative' }}
+            onPress={() => setShowSettingsModal(true)}
+            activeOpacity={0.75}
+          >
+            <Ionicons name="settings-outline" size={20} color={colors.burgundyDark} />
+            {needsAttention && (
+              <View
+                style={{
+                  position: 'absolute',
+                  top: 2,
+                  right: 2,
+                  width: 8,
+                  height: 8,
+                  borderRadius: 4,
+                  backgroundColor: '#C62828',
+                }}
+              />
+            )}
+          </TouchableOpacity>
+        }
       />
 
       <ScrollView
@@ -231,10 +257,7 @@ export default function ProfileScreen({
           <View style={styles.statsRow}>
             <TouchableOpacity
               style={styles.statBox}
-              onPress={() => {
-                setActiveTab('archive');
-                setArchiveFilter('all');
-              }}
+              onPress={() => setArchiveFilter('all')}
             >
               <Text style={styles.statValue}>{userCapsules.length}</Text>
               <Text style={styles.statLabel}>Kapsül</Text>
@@ -242,10 +265,7 @@ export default function ProfileScreen({
             <View style={styles.statDivider} />
             <TouchableOpacity
               style={styles.statBox}
-              onPress={() => {
-                setActiveTab('archive');
-                setArchiveFilter('locked');
-              }}
+              onPress={() => setArchiveFilter('locked')}
             >
               <Text style={styles.statValue}>{lockedCount}</Text>
               <Text style={styles.statLabel}>Mühürlü</Text>
@@ -253,10 +273,7 @@ export default function ProfileScreen({
             <View style={styles.statDivider} />
             <TouchableOpacity
               style={styles.statBox}
-              onPress={() => {
-                setActiveTab('archive');
-                setArchiveFilter('unlocked');
-              }}
+              onPress={() => setArchiveFilter('unlocked')}
             >
               <Text style={styles.statValue}>{unlockedCount}</Text>
               <Text style={styles.statLabel}>Açılmış</Text>
@@ -272,7 +289,7 @@ export default function ProfileScreen({
           </View>
         </View>
 
-        {feedback.text ? (
+        {feedback.text && !showSettingsModal ? (
           <View
             style={[
               styles.feedbackBox,
@@ -296,56 +313,15 @@ export default function ProfileScreen({
           </View>
         ) : null}
 
-        {/* Profil İçi Sekme Geçişi: Kapsül Arşivim / Hesap Ayarları */}
-        <View style={styles.segmentRow}>
-          <TouchableOpacity
-            style={[
-              styles.segmentBtn,
-              activeTab === 'archive' && styles.segmentBtnActive,
-            ]}
-            onPress={() => setActiveTab('archive')}
-          >
-            <Ionicons
-              name="images-outline"
-              size={15}
-              color={activeTab === 'archive' ? '#FFF' : colors.burgundyDark}
-            />
-            <Text
-              style={[
-                styles.segmentText,
-                activeTab === 'archive' && styles.segmentTextActive,
-              ]}
-            >
-              Kapsül Arşivim ({userCapsules.length})
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[
-              styles.segmentBtn,
-              activeTab === 'settings' && styles.segmentBtnActive,
-            ]}
-            onPress={() => setActiveTab('settings')}
-          >
-            <Ionicons
-              name="settings-outline"
-              size={15}
-              color={activeTab === 'settings' ? '#FFF' : colors.burgundyDark}
-            />
-            <Text
-              style={[
-                styles.segmentText,
-                activeTab === 'settings' && styles.segmentTextActive,
-              ]}
-            >
-              Hesap Ayarları
-            </Text>
-          </TouchableOpacity>
+        {/* KAPSÜL ARŞİVİ BAŞLIĞI */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10 }}>
+          <Ionicons name="images-outline" size={16} color={colors.burgundyDark} />
+          <Text style={{ fontSize: 14, fontWeight: '800', color: colors.burgundyDark }}>
+            Kapsül Arşivim ({userCapsules.length})
+          </Text>
         </View>
 
-        {/* SEKME 1: KAPSÜL ARŞİVİ */}
-        {activeTab === 'archive' && (
-          <View>
+        <View>
             <View style={styles.filterPillsRow}>
               {[
                 { id: 'all', label: `Tümü (${userCapsules.length})` },
@@ -443,160 +419,233 @@ export default function ProfileScreen({
               </View>
             )}
           </View>
-        )}
+      </ScrollView>
 
-        {/* SEKME 2: HESAP DOĞRULAMA & AYARLAR */}
-        {activeTab === 'settings' && (
-          <>
-            <View style={styles.sectionCard}>
-              <View style={styles.sectionHeader}>
-                <Ionicons name="shield-checkmark-outline" size={18} color={colors.burgundy} />
-                <Text style={styles.sectionTitle}>Hesap Doğrulama (Kullanıcı Adı & İletişim)</Text>
-              </View>
-              <Text style={styles.sectionSub}>
-                Arkadaşların seni yalnızca kullanıcı adınla görür; e-posta ve telefon numaran gizli kalır.
+      {/* HESAP AYARLARI MODALI (Sağ üst dişli ikonundan açılır) */}
+      {showSettingsModal && (() => {
+        const settingsBody = (
+          <View style={styles.container}>
+            <View
+              style={{
+                backgroundColor: colors.burgundyDark,
+                paddingTop: 48,
+                paddingBottom: 14,
+                paddingHorizontal: 16,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
+              <TouchableOpacity
+                style={{
+                  backgroundColor: colors.parchment,
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                  borderRadius: 12,
+                }}
+                onPress={() => setShowSettingsModal(false)}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '700', color: colors.burgundyDark }}>
+                  ← Kapat
+                </Text>
+              </TouchableOpacity>
+              <Text style={{ fontSize: 16, fontWeight: '800', color: '#FFFFFF' }}>
+                Hesap Ayarları
               </Text>
+              <View style={{ width: 64 }} />
+            </View>
 
-              {/* Kullanıcı Adı satırı */}
-              <View style={styles.infoRow}>
-                <View style={styles.infoLeft}>
-                  <Ionicons name="at-outline" size={16} color={colors.burgundy} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.infoLabel}>Kullanıcı Adı</Text>
-                    <Text style={styles.infoValue}>
-                      {currentUser?.username ? `@${currentUser.username}` : 'Henüz belirlenmedi'}
-                    </Text>
-                  </View>
-                </View>
-                <TouchableOpacity
-                  style={styles.changeBtn}
-                  onPress={() => {
-                    setIsEditingUsername(!isEditingUsername);
-                    setFeedback({ type: '', text: '' });
-                  }}
+            <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+              {feedback.text ? (
+                <View
+                  style={[
+                    styles.feedbackBox,
+                    feedback.type === 'success' ? styles.feedbackSuccess : styles.feedbackError,
+                    { marginBottom: 12 },
+                  ]}
                 >
-                  <Text style={styles.changeBtnText}>
-                    {isEditingUsername ? 'Vazgeç' : currentUser?.username ? 'Güncelle' : 'Belirle'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              {isEditingUsername && (
-                <View style={[styles.phoneForm, { marginBottom: 10 }]}>
-                  <Text style={styles.inputLabel}>Kullanıcı Adın (@ olmadan)</Text>
-                  <TextInput
-                    style={styles.textInput}
-                    placeholder="Örn: ayşetoretto"
-                    placeholderTextColor="#998"
-                    autoCapitalize="none"
-                    value={usernameInput}
-                    onChangeText={setUsernameInput}
+                  <Ionicons
+                    name={feedback.type === 'success' ? 'checkmark-circle' : 'alert-circle'}
+                    size={15}
+                    color={feedback.type === 'success' ? '#215C32' : colors.burgundy}
                   />
-                  <TouchableOpacity
-                    style={styles.savePhoneBtn}
-                    onPress={handleSaveUsername}
-                    disabled={isSavingUsername}
-                    activeOpacity={0.85}
+                  <Text
+                    style={[
+                      styles.feedbackText,
+                      { color: feedback.type === 'success' ? '#215C32' : colors.burgundyDark },
+                    ]}
                   >
-                    {isSavingUsername ? (
-                      <ActivityIndicator size="small" color="#FFFFFF" />
-                    ) : (
-                      <>
-                        <Ionicons name="at-outline" size={16} color="#FFFFFF" />
-                        <Text style={styles.savePhoneBtnText}>Kullanıcı Adını Kaydet</Text>
-                      </>
-                    )}
-                  </TouchableOpacity>
+                    {feedback.text}
+                  </Text>
                 </View>
-              )}
+              ) : null}
 
-              {/* E-posta satırı */}
-              <View style={styles.infoRow}>
-                <View style={styles.infoLeft}>
-                  <Ionicons name="mail-outline" size={16} color={colors.burgundy} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.infoLabel}>E-posta Adresi</Text>
-                    <Text style={styles.infoValue}>{currentUser?.email || 'Kayıtlı değil'}</Text>
-                  </View>
+              <View style={styles.sectionCard}>
+                <View style={styles.sectionHeader}>
+                  <Ionicons name="shield-checkmark-outline" size={18} color={colors.burgundy} />
+                  <Text style={styles.sectionTitle}>Hesap Doğrulama (Kullanıcı Adı & İletişim)</Text>
                 </View>
-                <View style={styles.badgeSuccess}>
-                  <Ionicons name="checkmark-circle" size={13} color="#215C32" />
-                  <Text style={styles.badgeSuccessText}>Doğrulandı</Text>
-                </View>
-              </View>
+                <Text style={styles.sectionSub}>
+                  Arkadaşların seni yalnızca kullanıcı adınla görür; e-posta ve telefon numaran gizli kalır.
+                </Text>
 
-              {/* Telefon satırı */}
-              <View style={[styles.infoRow, { borderBottomWidth: 0, paddingBottom: 0 }]}>
-                <View style={styles.infoLeft}>
-                  <Ionicons name="call-outline" size={16} color={colors.burgundy} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.infoLabel}>Telefon Numarası</Text>
-                    <Text style={styles.infoValue}>
-                      {currentUser?.phoneDisplay || currentUser?.phone || 'Henüz doğrulanmadı'}
-                    </Text>
+                {/* Kullanıcı Adı satırı */}
+                <View style={styles.infoRow}>
+                  <View style={styles.infoLeft}>
+                    <Ionicons name="at-outline" size={16} color={colors.burgundy} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.infoLabel}>Kullanıcı Adı</Text>
+                      <Text style={styles.infoValue}>
+                        {currentUser?.username ? `@${currentUser.username}` : 'Henüz belirlenmedi'}
+                      </Text>
+                    </View>
                   </View>
-                </View>
-                {currentUser?.phone ? (
                   <TouchableOpacity
                     style={styles.changeBtn}
                     onPress={() => {
-                      setIsEditingPhone(!isEditingPhone);
+                      setIsEditingUsername(!isEditingUsername);
                       setFeedback({ type: '', text: '' });
                     }}
                   >
                     <Text style={styles.changeBtnText}>
-                      {isEditingPhone ? 'Vazgeç' : 'Güncelle'}
+                      {isEditingUsername ? 'Vazgeç' : currentUser?.username ? 'Güncelle' : 'Belirle'}
                     </Text>
                   </TouchableOpacity>
-                ) : (
-                  <View style={styles.badgeWarn}>
-                    <Ionicons name="alert-circle" size={13} color={colors.burgundy} />
-                    <Text style={styles.badgeWarnText}>Doğrulanmadı</Text>
+                </View>
+
+                {isEditingUsername && (
+                  <View style={[styles.phoneForm, { marginBottom: 10 }]}>
+                    <Text style={styles.inputLabel}>Kullanıcı Adın (@ olmadan)</Text>
+                    <TextInput
+                      style={styles.textInput}
+                      placeholder="Örn: ayşetoretto"
+                      placeholderTextColor="#998"
+                      autoCapitalize="none"
+                      value={usernameInput}
+                      onChangeText={setUsernameInput}
+                    />
+                    <TouchableOpacity
+                      style={styles.savePhoneBtn}
+                      onPress={handleSaveUsername}
+                      disabled={isSavingUsername}
+                      activeOpacity={0.85}
+                    >
+                      {isSavingUsername ? (
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                      ) : (
+                        <>
+                          <Ionicons name="at-outline" size={16} color="#FFFFFF" />
+                          <Text style={styles.savePhoneBtnText}>Kullanıcı Adını Kaydet</Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+                  </View>
+                )}
+
+                {/* E-posta satırı */}
+                <View style={styles.infoRow}>
+                  <View style={styles.infoLeft}>
+                    <Ionicons name="mail-outline" size={16} color={colors.burgundy} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.infoLabel}>E-posta Adresi</Text>
+                      <Text style={styles.infoValue}>{currentUser?.email || 'Kayıtlı değil'}</Text>
+                    </View>
+                  </View>
+                  <View style={styles.badgeSuccess}>
+                    <Ionicons name="checkmark-circle" size={13} color="#215C32" />
+                    <Text style={styles.badgeSuccessText}>Doğrulandı</Text>
+                  </View>
+                </View>
+
+                {/* Telefon satırı */}
+                <View style={[styles.infoRow, { borderBottomWidth: 0, paddingBottom: 0 }]}>
+                  <View style={styles.infoLeft}>
+                    <Ionicons name="call-outline" size={16} color={colors.burgundy} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.infoLabel}>Telefon Numarası</Text>
+                      <Text style={styles.infoValue}>
+                        {currentUser?.phoneDisplay || currentUser?.phone || 'Henüz doğrulanmadı'}
+                      </Text>
+                    </View>
+                  </View>
+                  {currentUser?.phone ? (
+                    <TouchableOpacity
+                      style={styles.changeBtn}
+                      onPress={() => {
+                        setIsEditingPhone(!isEditingPhone);
+                        setFeedback({ type: '', text: '' });
+                      }}
+                    >
+                      <Text style={styles.changeBtnText}>
+                        {isEditingPhone ? 'Vazgeç' : 'Güncelle'}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <View style={styles.badgeWarn}>
+                      <Ionicons name="alert-circle" size={13} color={colors.burgundy} />
+                      <Text style={styles.badgeWarnText}>Doğrulanmadı</Text>
+                    </View>
+                  )}
+                </View>
+
+                {/* Telefon Doğrulama Formu */}
+                {isEditingPhone && (
+                  <View style={styles.phoneForm}>
+                    <Text style={styles.inputLabel}>Telefon Numaran</Text>
+                    <TextInput
+                      style={styles.textInput}
+                      placeholder="Örn: 0532 123 45 67"
+                      placeholderTextColor="#998"
+                      keyboardType="phone-pad"
+                      value={phoneInput}
+                      onChangeText={setPhoneInput}
+                    />
+                    <TouchableOpacity
+                      style={styles.savePhoneBtn}
+                      onPress={handleLinkPhone}
+                      disabled={isSaving}
+                      activeOpacity={0.85}
+                    >
+                      {isSaving ? (
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                      ) : (
+                        <>
+                          <Ionicons name="shield-checkmark-outline" size={16} color="#FFFFFF" />
+                          <Text style={styles.savePhoneBtnText}>
+                            {currentUser?.phone ? 'Numarayı Güncelle' : 'Telefon Numarasını Doğrula'}
+                          </Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
                   </View>
                 )}
               </View>
 
-              {/* Telefon Doğrulama Formu */}
-              {isEditingPhone && (
-                <View style={styles.phoneForm}>
-                  <Text style={styles.inputLabel}>Telefon Numaran</Text>
-                  <TextInput
-                    style={styles.textInput}
-                    placeholder="Örn: 0532 123 45 67"
-                    placeholderTextColor="#998"
-                    keyboardType="phone-pad"
-                    value={phoneInput}
-                    onChangeText={setPhoneInput}
-                  />
-                  <TouchableOpacity
-                    style={styles.savePhoneBtn}
-                    onPress={handleLinkPhone}
-                    disabled={isSaving}
-                    activeOpacity={0.85}
-                  >
-                    {isSaving ? (
-                      <ActivityIndicator size="small" color="#FFFFFF" />
-                    ) : (
-                      <>
-                        <Ionicons name="shield-checkmark-outline" size={16} color="#FFFFFF" />
-                        <Text style={styles.savePhoneBtnText}>
-                          {currentUser?.phone ? 'Numarayı Güncelle' : 'Telefon Numarasını Doğrula'}
-                        </Text>
-                      </>
-                    )}
-                  </TouchableOpacity>
-                </View>
-              )}
-            </View>
+              {/* Çıkış Yap Butonu */}
+              <TouchableOpacity
+                style={styles.logoutBtn}
+                onPress={() => {
+                  setShowSettingsModal(false);
+                  onLogout && onLogout();
+                }}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="log-out-outline" size={17} color={colors.burgundyDark} />
+                <Text style={styles.logoutBtnText}>Oturumu Kapat</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        );
 
-            {/* Çıkış Yap Butonu */}
-            <TouchableOpacity style={styles.logoutBtn} onPress={onLogout} activeOpacity={0.85}>
-              <Ionicons name="log-out-outline" size={17} color={colors.burgundyDark} />
-              <Text style={styles.logoutBtnText}>Oturumu Kapat</Text>
-            </TouchableOpacity>
-          </>
-        )}
-      </ScrollView>
+        if (Platform.OS === 'web') {
+          return <View style={[StyleSheet.absoluteFill, { zIndex: 995 }]}>{settingsBody}</View>;
+        }
+        return (
+          <Modal visible={showSettingsModal} animationType="slide" transparent={false}>
+            {settingsBody}
+          </Modal>
+        );
+      })()}
     </View>
   );
 }

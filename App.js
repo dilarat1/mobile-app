@@ -20,6 +20,7 @@ import InboxScreen from './src/screens/InboxScreen';
 import FriendsScreen from './src/screens/FriendsScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
 import FriendProfileModal from './src/screens/FriendProfileModal';
+import NotificationsModal, { buildNotifications } from './src/screens/NotificationsModal';
 import CapsuleDetailModal from './src/screens/CapsuleDetailModal';
 import GinghamHeader from './src/components/GinghamHeader';
 
@@ -78,6 +79,8 @@ function MainApp() {
   const [isLoading, setIsLoading] = useState(true);
   const [selectedCapsule, setSelectedCapsule] = useState(null);
   const [selectedFriendProfile, setSelectedFriendProfile] = useState(null);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [readNotificationIds, setReadNotificationIds] = useState([]);
 
   // 1. Uygulama açılışında Firebase Auth oturumunu ve yerel profili eşleştirerek yükle
   useEffect(() => {
@@ -285,6 +288,15 @@ function MainApp() {
     );
   }
 
+  const notificationsList = buildNotifications({
+    capsules: capsulesList,
+    incomingRequests: friendshipsState.incomingRequests,
+    currentUser,
+  });
+  const unreadNotificationsCount = notificationsList.filter(
+    (n) => !readNotificationIds.includes(n.id)
+  ).length;
+
   const appBody = (
     <SafeAreaView style={styles.container}>
       <StatusBar style="light" />
@@ -296,6 +308,8 @@ function MainApp() {
           <FeedScreen
             capsules={capsulesList.filter((c) => c.visibility !== 'inbox')}
             currentUser={currentUser}
+            unreadNotificationsCount={unreadNotificationsCount}
+            onOpenNotifications={() => setShowNotifications(true)}
             onNavigateToCreate={() => setCurrentTab('create')}
             onSelectCapsule={(cap) => setSelectedCapsule(cap)}
             onPressAuthor={(author) => {
@@ -382,6 +396,21 @@ function MainApp() {
           onSelectCapsule={(cap) => setSelectedCapsule(cap)}
           onUnlockCapsule={handleUnlockCapsule}
           onDeleteCapsule={handleDeleteCapsule}
+          onSelectFriend={(person) => setSelectedFriendProfile(person)}
+        />
+      )}
+
+      {/* BİLDİRİMLER MODALI (Ana Akış sağ üst zil ikonundan açılır) */}
+      {showNotifications && (
+        <NotificationsModal
+          visible={showNotifications}
+          notifications={notificationsList}
+          readIds={readNotificationIds}
+          onMarkAllRead={() =>
+            setReadNotificationIds(notificationsList.map((n) => n.id))
+          }
+          onClose={() => setShowNotifications(false)}
+          onSelectCapsule={(cap) => setSelectedCapsule(cap)}
           onSelectFriend={(person) => setSelectedFriendProfile(person)}
         />
       )}
