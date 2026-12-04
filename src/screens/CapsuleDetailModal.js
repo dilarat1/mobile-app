@@ -11,6 +11,7 @@ import {
   Image,
   Platform,
   ActivityIndicator,
+  Share,
 } from 'react-native';
 import { colors } from '../theme/colors';
 import { Ionicons } from '@expo/vector-icons';
@@ -447,6 +448,37 @@ export default function CapsuleDetailModal({
     resetGroupAddModal();
   };
 
+  const handleShareLink = async () => {
+    const baseUrl =
+      Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.origin
+        ? window.location.origin
+        : 'https://timecapsule-a11ba.web.app';
+    const shareUrl = `${baseUrl}/?capsule=${encodeURIComponent(capsule.id)}`;
+
+    if (Platform.OS === 'web') {
+      try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(shareUrl);
+          setSuccessMsg('Kapsül bağlantısı panoya kopyalandı!');
+          return;
+        }
+      } catch (e) {
+        // fallback below
+      }
+      setSuccessMsg(`Bağlantı: ${shareUrl}`);
+      return;
+    }
+
+    try {
+      await Share.share({
+        message: `"${capsule.title}" Zaman Kapsülü: ${shareUrl}`,
+        url: shareUrl,
+      });
+    } catch (e) {
+      // ignore cancelled share
+    }
+  };
+
   const content = (
       <View style={styles.container}>
         {/* Üst Bar: Geri Dön Butonu ve Başlık */}
@@ -457,16 +489,16 @@ export default function CapsuleDetailModal({
           <Text style={styles.topBarTitle} numberOfLines={1}>
             {capsule.title}
           </Text>
-          {onDelete && currentUser?.id && capsule.author?.id === currentUser.id ? (
-            <TouchableOpacity
-              style={{ width: 70, alignItems: 'flex-end' }}
-              onPress={() => onDelete(capsule.id)}
-            >
-              <Ionicons name="trash-outline" size={20} color="#FFF" />
+          <View style={{ width: 70, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 12 }}>
+            <TouchableOpacity onPress={handleShareLink} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Ionicons name="share-outline" size={20} color="#FFF" />
             </TouchableOpacity>
-          ) : (
-            <View style={{ width: 70 }} />
-          )}
+            {onDelete && currentUser?.id && capsule.author?.id === currentUser.id && (
+              <TouchableOpacity onPress={() => onDelete(capsule.id)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                <Ionicons name="trash-outline" size={20} color="#FFF" />
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
 
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>

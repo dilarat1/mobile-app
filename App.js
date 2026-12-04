@@ -82,6 +82,16 @@ function MainApp() {
   const [selectedFriendProfile, setSelectedFriendProfile] = useState(null);
   const [showNotifications, setShowNotifications] = useState(false);
   const [readNotificationIds, setReadNotificationIds] = useState([]);
+  const [pendingCapsuleId, setPendingCapsuleId] = useState(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      try {
+        return new URLSearchParams(window.location.search).get('capsule') || null;
+      } catch (e) {
+        return null;
+      }
+    }
+    return null;
+  });
 
   // 1. Uygulama açılışında Firebase Auth oturumunu ve yerel profili eşleştirerek yükle
   useEffect(() => {
@@ -360,6 +370,33 @@ function MainApp() {
     }
     return selectedFriendProfile;
   }, [selectedFriendProfile, publicUsersMap]);
+
+  // E-posta / Web bağlantısından (?capsule=...) gelen kapsülü otomatik aç
+  useEffect(() => {
+    if (!pendingCapsuleId || !currentUser || liveCapsulesList.length === 0) return;
+    const match = liveCapsulesList.find((c) => c.id === pendingCapsuleId);
+    if (!match) return;
+
+    const uid = currentUser.id;
+    const isInbox = match.visibility === 'inbox';
+    const isSender = match.author?.id === uid;
+    const isRecipient =
+      Array.isArray(match.collaboratorIds) && match.collaboratorIds.includes(uid);
+
+    if (!isInbox || isSender || isRecipient) {
+      if (isInbox) setCurrentTab('inbox');
+      setSelectedCapsule(match);
+    }
+    setPendingCapsuleId(null);
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.history?.replaceState) {
+      try {
+        const cleanUrl = window.location.pathname;
+        window.history.replaceState({}, document.title, cleanUrl);
+      } catch (e) {
+        // ignore
+      }
+    }
+  }, [pendingCapsuleId, currentUser, liveCapsulesList]);
 
   if (isLoading) {
     return wrapForWeb(
