@@ -574,6 +574,7 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
           caption: polaroidCaption.trim() || title.trim(),
           date: todayStr,
           author: userName,
+          authorId: currentUser?.id || null,
           rotation: idx % 2 === 0 ? '-2deg' : '2deg',
           tapeColor: tapeColor,
         });
@@ -586,6 +587,7 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
         caption: polaroidCaption.trim(),
         date: todayStr,
         author: userName,
+        authorId: currentUser?.id || null,
         rotation: '-2deg',
         tapeColor: tapeColor,
       });
@@ -599,6 +601,7 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
         caption: videoCaption.trim() || 'Kısa Video Anısı',
         date: todayStr,
         author: userName,
+        authorId: currentUser?.id || null,
         tapeColor: tapeColor,
       });
     }
@@ -612,6 +615,7 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
           (musicEmbed ? `${musicEmbed.label} Şarkısı` : 'Sesli Anı Kaydı'),
         duration: pickedAudioDuration || '00:30',
         author: userName,
+        authorId: currentUser?.id || null,
         audioUri: pickedAudioUri || null,
         embedUrl: musicEmbed?.embedUrl || null,
         externalUrl: musicEmbed?.externalUrl || null,
@@ -626,6 +630,7 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
         type: 'postit',
         content: postItContent.trim(),
         author: userName,
+        authorId: currentUser?.id || null,
         color: postItColor,
         pinColor: colors.pinRed,
       });
@@ -637,6 +642,7 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
         type: 'postit',
         content: description.trim() || title.trim(),
         author: userName,
+        authorId: currentUser?.id || null,
         color: postItColor,
         pinColor: colors.pinRed,
       });

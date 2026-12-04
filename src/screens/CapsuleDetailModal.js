@@ -399,6 +399,7 @@ export default function CapsuleDetailModal({
         caption: newPhotoCaption.trim() || capsule.title,
         date: todayStr,
         author: authorLabel,
+        authorId: currentUser?.id || null,
         rotation: idx % 2 === 0 ? '-2deg' : '2deg',
         tapeColor: colors.washiRose,
       });
@@ -413,6 +414,7 @@ export default function CapsuleDetailModal({
           (newMusicEmbed ? `${newMusicEmbed.label} Şarkısı` : 'Sesli Anı Kaydı'),
         duration: newAudioDuration || '00:30',
         author: authorLabel,
+        authorId: currentUser?.id || null,
         audioUri: newAudioUri || null,
         embedUrl: newMusicEmbed?.embedUrl || null,
         externalUrl: newMusicEmbed?.externalUrl || null,
@@ -427,6 +429,7 @@ export default function CapsuleDetailModal({
         type: 'postit',
         content: newPostItText.trim(),
         author: authorLabel,
+        authorId: currentUser?.id || null,
         color: '#FFF6D1',
         pinColor: colors.pinRed,
       });

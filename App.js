@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -76,6 +76,7 @@ function MainApp() {
     incomingRequests: [],
     outgoingRequests: [],
   });
+  const [publicUsersMap, setPublicUsersMap] = useState({});
   const [isLoading, setIsLoading] = useState(true);
   const [selectedCapsule, setSelectedCapsule] = useState(null);
   const [selectedFriendProfile, setSelectedFriendProfile] = useState(null);
@@ -156,17 +157,22 @@ function MainApp() {
     let unsubCapsules = () => {};
     let unsubUser = () => {};
     let unsubFriends = () => {};
+    let unsubPublicUsers = () => {};
 
     async function startLiveSync() {
       // 1. Varsa yerelde kalmış kapsülleri önce Firestore'a yükle (üzerine yazılmadan önce!)
       await storageService.syncLocalCapsulesToFirestore();
       if (!isMounted) return;
 
-      // 2. Firestore'daki tüm kapsülleri ve arkadaşlıkları hemen çek
-      const [latestCapsules, latestFriends] = await Promise.all([
+      // 2. Firestore'daki tüm kapsülleri, kullanıcıları ve arkadaşlıkları hemen çek
+      const [latestUsersMap, latestCapsules, latestFriends] = await Promise.all([
+        storageService.loadPublicUsersMap(),
         storageService.loadCapsules(),
         storageService.loadFriendships(firebaseAuthUid),
       ]);
+      if (isMounted && latestUsersMap) {
+        setPublicUsersMap(latestUsersMap);
+      }
       if (isMounted && latestCapsules) {
         setCapsulesList(latestCapsules);
       }
@@ -175,6 +181,10 @@ function MainApp() {
       }
 
       // 3. Canlı dinleyicileri başlat (Web <-> Mobil anlık senkron)
+      unsubPublicUsers = storageService.subscribeToPublicUsers((map) => {
+        if (isMounted && map) setPublicUsersMap(map);
+      });
+
       unsubCapsules = storageService.subscribeToCapsules((liveList) => {
         if (isMounted) setCapsulesList(liveList);
       });
@@ -199,6 +209,7 @@ function MainApp() {
       unsubCapsules();
       unsubUser();
       unsubFriends();
+      unsubPublicUsers();
     };
   }, [firebaseAuthUid]);
 
@@ -308,9 +319,75 @@ function MainApp() {
     );
   }
 
+  const liveFriendshipsState = useMemo(() => {
+    const mergePerson = (person) => {
+      if (!person?.id || !publicUsersMap[person.id]) return person;
+      return { ...person, ...publicUsersMap[person.id] };
+    };
+    return {
+      friends: (friendshipsState.friends || []).map(mergePerson),
+      incomingRequests: (friendshipsState.incomingRequests || []).map(mergePerson),
+      outgoingRequests: (friendshipsState.outgoingRequests || []).map(mergePerson),
+    };
+  }, [friendshipsState, publicUsersMap]);
+
+  const liveCapsulesList = useMemo(() => {
+    return (capsulesList || []).map((cap) => {
+      const oldAuthorName = cap.author?.name;
+      const liveAuthor =
+        cap.author?.id && publicUsersMap[cap.author.id]
+          ? { ...cap.author, ...publicUsersMap[cap.author.id] }
+          : cap.author;
+
+      const liveCollaborators = Array.isArray(cap.collaboratorIds) && cap.collaboratorIds.length > 0
+        ? cap.collaboratorIds.map(
+            (cid, idx) => publicUsersMap[cid]?.name || cap.collaborators?.[idx] || 'Arkadaş'
+          )
+        : cap.collaborators;
+
+      const liveMemories = Array.isArray(cap.memories)
+        ? cap.memories.map((mem) => {
+            if (mem.authorId && publicUsersMap[mem.authorId]) {
+              return { ...mem, author: publicUsersMap[mem.authorId].name };
+            }
+            if (
+              !mem.authorId &&
+              liveAuthor &&
+              oldAuthorName &&
+              mem.author === oldAuthorName &&
+              liveAuthor.name !== oldAuthorName
+            ) {
+              return { ...mem, author: liveAuthor.name };
+            }
+            return mem;
+          })
+        : cap.memories;
+
+      return {
+        ...cap,
+        author: liveAuthor,
+        collaborators: liveCollaborators,
+        memories: liveMemories,
+      };
+    });
+  }, [capsulesList, publicUsersMap]);
+
+  const liveSelectedCapsule = useMemo(() => {
+    if (!selectedCapsule) return null;
+    return liveCapsulesList.find((c) => c.id === selectedCapsule.id) || selectedCapsule;
+  }, [selectedCapsule, liveCapsulesList]);
+
+  const liveSelectedFriendProfile = useMemo(() => {
+    if (!selectedFriendProfile) return null;
+    if (selectedFriendProfile.id && publicUsersMap[selectedFriendProfile.id]) {
+      return { ...selectedFriendProfile, ...publicUsersMap[selectedFriendProfile.id] };
+    }
+    return selectedFriendProfile;
+  }, [selectedFriendProfile, publicUsersMap]);
+
   const notificationsList = buildNotifications({
-    capsules: capsulesList,
-    incomingRequests: friendshipsState.incomingRequests,
+    capsules: liveCapsulesList,
+    incomingRequests: liveFriendshipsState.incomingRequests,
     currentUser,
   });
   const unreadNotificationsCount = notificationsList.filter(
@@ -326,7 +403,7 @@ function MainApp() {
         {/* 1. SEKME: AKIŞ */}
         {currentTab === 'feed' && (
           <FeedScreen
-            capsules={capsulesList.filter((c) => c.visibility !== 'inbox')}
+            capsules={liveCapsulesList.filter((c) => c.visibility !== 'inbox')}
             currentUser={currentUser}
             unreadNotificationsCount={unreadNotificationsCount}
             onOpenNotifications={() => setShowNotifications(true)}
@@ -337,7 +414,7 @@ function MainApp() {
               if (author.id && author.id === currentUser?.id) {
                 setCurrentTab('profile');
               } else {
-                const matchedFriend = friendshipsState.friends.find(
+                const matchedFriend = liveFriendshipsState.friends.find(
                   (f) => f.id === author.id
                 );
                 setSelectedFriendProfile(matchedFriend || author);
@@ -352,9 +429,9 @@ function MainApp() {
         {currentTab === 'friends' && (
           <FriendsScreen
             currentUser={currentUser}
-            friends={friendshipsState.friends}
-            incomingRequests={friendshipsState.incomingRequests}
-            outgoingRequests={friendshipsState.outgoingRequests}
+            friends={liveFriendshipsState.friends}
+            incomingRequests={liveFriendshipsState.incomingRequests}
+            outgoingRequests={liveFriendshipsState.outgoingRequests}
             onUserUpdated={(updatedUser) => setCurrentUser(updatedUser)}
             onSelectFriend={(friend) => setSelectedFriendProfile(friend)}
           />
@@ -364,7 +441,7 @@ function MainApp() {
         {currentTab === 'create' && (
           <CreateScreen
             currentUser={currentUser}
-            friends={friendshipsState.friends}
+            friends={liveFriendshipsState.friends}
             onCapsuleCreated={handleCapsuleCreated}
           />
         )}
@@ -372,7 +449,7 @@ function MainApp() {
         {/* 4. SEKME: KUTUM (Gizli Kapsüller — Sadece Gönderen ve Seçilen Alıcılar Görür) */}
         {currentTab === 'inbox' && (
           <InboxScreen
-            capsules={capsulesList.filter((c) => {
+            capsules={liveCapsulesList.filter((c) => {
               if (c.visibility !== 'inbox') return false;
               const uid = currentUser?.id;
               if (!uid) return false;
@@ -391,8 +468,8 @@ function MainApp() {
         {currentTab === 'profile' && (
           <ProfileScreen
             currentUser={currentUser}
-            capsules={capsulesList}
-            friendsCount={friendshipsState.friends.length}
+            capsules={liveCapsulesList}
+            friendsCount={liveFriendshipsState.friends.length}
             onSelectCapsule={(cap) => setSelectedCapsule(cap)}
             onNavigateToFriends={() => setCurrentTab('friends')}
             onNavigateToCreate={() => setCurrentTab('create')}
@@ -403,15 +480,15 @@ function MainApp() {
       </View>
 
       {/* ARKADAŞ PROFİL & KAPSÜL AKIŞI MODALI */}
-      {selectedFriendProfile && (
+      {liveSelectedFriendProfile && (
         <FriendProfileModal
-          visible={!!selectedFriendProfile}
-          friend={selectedFriendProfile}
-          capsules={capsulesList}
+          visible={!!liveSelectedFriendProfile}
+          friend={liveSelectedFriendProfile}
+          capsules={liveCapsulesList}
           currentUser={currentUser}
-          myFriends={friendshipsState.friends}
-          incomingRequests={friendshipsState.incomingRequests}
-          outgoingRequests={friendshipsState.outgoingRequests}
+          myFriends={liveFriendshipsState.friends}
+          incomingRequests={liveFriendshipsState.incomingRequests}
+          outgoingRequests={liveFriendshipsState.outgoingRequests}
           onClose={() => setSelectedFriendProfile(null)}
           onSelectCapsule={(cap) => setSelectedCapsule(cap)}
           onUnlockCapsule={handleUnlockCapsule}
@@ -436,10 +513,10 @@ function MainApp() {
       )}
 
       {/* DETAY VE SCRAPBOOK AÇILIŞ MODALI */}
-      {selectedCapsule && (
+      {liveSelectedCapsule && (
         <CapsuleDetailModal
-          visible={!!selectedCapsule}
-          capsule={selectedCapsule}
+          visible={!!liveSelectedCapsule}
+          capsule={liveSelectedCapsule}
           currentUser={currentUser}
           onClose={() => setSelectedCapsule(null)}
           onUnlock={handleUnlockCapsule}

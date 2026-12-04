@@ -707,6 +707,7 @@ export const storageService = {
 
         await setDoc(doc(db, 'users', uid), updatedUser, { merge: true });
         await AsyncStorage.setItem(USER_PROFILE_KEY, JSON.stringify(updatedUser));
+        this._syncPublicUserInFriendships(uid, updatedUser);
         return { ok: true, user: updatedUser };
       } catch (err) {
         return {
@@ -752,6 +753,7 @@ export const storageService = {
     if (isFirebaseConfigured && db) {
       try {
         await setDoc(doc(db, 'users', uid), updatedUser, { merge: true });
+        this._syncPublicUserInFriendships(uid, updatedUser);
       } catch (err) {
         return { ok: false, error: 'Profil güncellenemedi: ' + (err.message || '') };
       }
@@ -761,22 +763,107 @@ export const storageService = {
     return { ok: true, user: updatedUser };
   },
 
+  _publicUsersMap: {},
+
+  async _syncPublicUserInFriendships(uid, updatedUser) {
+    if (!isFirebaseConfigured || !db || !uid || !updatedUser) return;
+    try {
+      const publicProfile = toPublicUser({ ...updatedUser, id: uid });
+      const q = query(collection(db, 'friendships'), where('users', 'array-contains', uid));
+      const snap = await getDocs(q);
+      await Promise.all(
+        snap.docs.map(async (d) => {
+          const data = d.data();
+          if (data.requesterId === uid) {
+            await updateDoc(doc(db, 'friendships', d.id), { requesterInfo: publicProfile });
+          } else if (data.recipientId === uid) {
+            await updateDoc(doc(db, 'friendships', d.id), { recipientInfo: publicProfile });
+          }
+        })
+      );
+    } catch (e) {
+      // Non-critical background sync; live users map still resolves updated names
+    }
+  },
+
+  async loadPublicUsersMap() {
+    if (isFirebaseConfigured && db && auth?.currentUser) {
+      try {
+        const snap = await getDocs(collection(db, 'users'));
+        const map = {};
+        snap.docs.forEach((d) => {
+          const pub = toPublicUser({ id: d.id, ...d.data() });
+          if (pub) map[d.id] = { ...pub, bio: d.data()?.bio || '' };
+        });
+        this._publicUsersMap = map;
+        return map;
+      } catch (e) {
+        console.warn('Firestore loadPublicUsersMap warning:', e.code || e.message);
+      }
+    }
+    const localUsers = await this.getRegisteredUsers();
+    const map = {};
+    localUsers.forEach((u) => {
+      if (u?.id) {
+        const pub = toPublicUser(u);
+        if (pub) map[u.id] = { ...pub, bio: u.bio || '' };
+      }
+    });
+    this._publicUsersMap = map;
+    return map;
+  },
+
+  subscribeToPublicUsers(onUpdate) {
+    if (isFirebaseConfigured && db && auth?.currentUser) {
+      try {
+        return onSnapshot(
+          collection(db, 'users'),
+          (snap) => {
+            const map = {};
+            snap.docs.forEach((d) => {
+              const pub = toPublicUser({ id: d.id, ...d.data() });
+              if (pub) map[d.id] = { ...pub, bio: d.data()?.bio || '' };
+            });
+            this._publicUsersMap = map;
+            onUpdate(map);
+          },
+          (err) => {
+            console.warn('Firestore public users snapshot warning:', err.code || err.message);
+          }
+        );
+      } catch (e) {
+        console.warn('Public users subscribe error:', e.message);
+      }
+    }
+    return () => {};
+  },
+
   // --- ARKADAŞLIK & İSTEK YÖNETİMİ ---
-  _parseFriendships(docs, uid) {
+  _parseFriendships(docs, uid, usersMap = this._publicUsersMap || {}) {
     const friends = [];
     const incomingRequests = [];
     const outgoingRequests = [];
 
     docs.forEach((d) => {
       if (!d || !Array.isArray(d.users) || !d.users.includes(uid)) return;
+      const otherId = d.requesterId === uid ? d.recipientId : d.requesterId;
       const otherInfo = d.requesterId === uid ? d.recipientInfo : d.requesterInfo;
+      const liveOther = otherId && usersMap[otherId] ? usersMap[otherId] : null;
+      const mergedOther = liveOther
+        ? { ...(otherInfo || {}), ...liveOther }
+        : otherInfo;
+
       if (d.status === 'accepted') {
-        if (otherInfo) friends.push({ ...otherInfo, friendshipId: d.id });
+        if (mergedOther) friends.push({ ...mergedOther, friendshipId: d.id });
       } else if (d.status === 'pending') {
         if (d.recipientId === uid) {
-          incomingRequests.push({ ...d.requesterInfo, friendshipId: d.id });
+          const liveReq = d.requesterId && usersMap[d.requesterId] ? usersMap[d.requesterId] : null;
+          const reqInfo = liveReq ? { ...(d.requesterInfo || {}), ...liveReq } : d.requesterInfo;
+          incomingRequests.push({ ...reqInfo, friendshipId: d.id });
         } else if (d.requesterId === uid) {
-          outgoingRequests.push({ ...d.recipientInfo, friendshipId: d.id });
+          const liveRec = d.recipientId && usersMap[d.recipientId] ? usersMap[d.recipientId] : null;
+          const recInfo = liveRec ? { ...(d.recipientInfo || {}), ...liveRec } : d.recipientInfo;
+          outgoingRequests.push({ ...recInfo, friendshipId: d.id });
         }
       }
     });
@@ -788,10 +875,13 @@ export const storageService = {
     if (!uid) return { friends: [], incomingRequests: [], outgoingRequests: [] };
     if (isFirebaseConfigured && db && auth?.currentUser) {
       try {
+        if (!this._publicUsersMap || Object.keys(this._publicUsersMap).length === 0) {
+          await this.loadPublicUsersMap();
+        }
         const q = query(collection(db, 'friendships'), where('users', 'array-contains', uid));
         const snap = await getDocs(q);
         const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        return this._parseFriendships(docs, uid);
+        return this._parseFriendships(docs, uid, this._publicUsersMap);
       } catch (e) {
         console.warn('Firestore loadFriendships warning:', e.code || e.message);
       }
@@ -808,7 +898,7 @@ export const storageService = {
           q,
           (snap) => {
             const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-            onUpdate(this._parseFriendships(docs, uid));
+            onUpdate(this._parseFriendships(docs, uid, this._publicUsersMap));
           },
           (err) => {
             console.warn('Firestore friendships warning:', err.code || err.message);
