@@ -179,7 +179,7 @@ export const storageService = {
     if (isFirebaseConfigured && db) {
       try {
         const usersSnap = await getDocs(collection(db, 'users'));
-        const allUsers = usersSnap.docs.map((d) => d.data());
+        const allUsers = usersSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
         const match = allUsers.find(
           (u) =>
             (normUname && u.username && u.username.toLowerCase() === normUname) ||
@@ -216,7 +216,7 @@ export const storageService = {
     if (isFirebaseConfigured && db) {
       try {
         const snap = await getDocs(collection(db, 'users'));
-        allUsers = snap.docs.map((d) => d.data());
+        allUsers = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       } catch (e) {
         allUsers = [];
       }
@@ -736,9 +736,24 @@ export const storageService = {
     return { friends, incomingRequests, outgoingRequests };
   },
 
+  async loadFriendships(uid) {
+    if (!uid) return { friends: [], incomingRequests: [], outgoingRequests: [] };
+    if (isFirebaseConfigured && db && auth?.currentUser) {
+      try {
+        const q = query(collection(db, 'friendships'), where('users', 'array-contains', uid));
+        const snap = await getDocs(q);
+        const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        return this._parseFriendships(docs, uid);
+      } catch (e) {
+        console.warn('Firestore loadFriendships warning:', e.code || e.message);
+      }
+    }
+    return { friends: [], incomingRequests: [], outgoingRequests: [] };
+  },
+
   subscribeToFriendships(uid, onUpdate) {
     if (!uid) return () => {};
-    if (isFirebaseConfigured && db && auth?.currentUser) {
+    if (isFirebaseConfigured && db) {
       try {
         const q = query(collection(db, 'friendships'), where('users', 'array-contains', uid));
         return onSnapshot(

@@ -157,10 +157,16 @@ function MainApp() {
       await storageService.syncLocalCapsulesToFirestore();
       if (!isMounted) return;
 
-      // 2. Firestore'daki tüm kapsülleri hemen çek
-      const latestCapsules = await storageService.loadCapsules();
+      // 2. Firestore'daki tüm kapsülleri ve arkadaşlıkları hemen çek
+      const [latestCapsules, latestFriends] = await Promise.all([
+        storageService.loadCapsules(),
+        storageService.loadFriendships(firebaseAuthUid),
+      ]);
       if (isMounted && latestCapsules) {
         setCapsulesList(latestCapsules);
+      }
+      if (isMounted && latestFriends) {
+        setFriendshipsState(latestFriends);
       }
 
       // 3. Canlı dinleyicileri başlat (Web <-> Mobil anlık senkron)
@@ -195,6 +201,8 @@ function MainApp() {
   const handleLogout = async () => {
     await storageService.logoutUser();
     setCurrentUser(null);
+    setFirebaseAuthUid(null);
+    setFriendshipsState({ friends: [], incomingRequests: [], outgoingRequests: [] });
     setCurrentTab('feed');
   };
 
@@ -376,11 +384,26 @@ function MainApp() {
             onPress={() => setCurrentTab('friends')}
             activeOpacity={0.7}
           >
-            <Ionicons
-              name={currentTab === 'friends' ? 'people' : 'people-outline'}
-              size={22}
-              color={currentTab === 'friends' ? colors.burgundy : colors.textMuted}
-            />
+            <View style={{ position: 'relative' }}>
+              <Ionicons
+                name={currentTab === 'friends' ? 'people' : 'people-outline'}
+                size={22}
+                color={currentTab === 'friends' ? colors.burgundy : colors.textMuted}
+              />
+              {friendshipsState.incomingRequests.length > 0 && (
+                <View
+                  style={{
+                    position: 'absolute',
+                    top: -2,
+                    right: -4,
+                    width: 8,
+                    height: 8,
+                    borderRadius: 4,
+                    backgroundColor: '#C62828',
+                  }}
+                />
+              )}
+            </View>
             <Text style={[styles.tabLabel, currentTab === 'friends' && styles.tabLabelActive]}>
               Arkadaşlar
             </Text>
