@@ -11,6 +11,7 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from './src/theme/colors';
+import { isFirebaseConfigured } from './src/config/firebase';
 import { storageService } from './src/services/storageService';
 import AuthScreen from './src/screens/AuthScreen';
 import FeedScreen from './src/screens/FeedScreen';
@@ -70,63 +71,111 @@ function MainApp() {
   const [isLoading, setIsLoading] = useState(true);
   const [selectedCapsule, setSelectedCapsule] = useState(null);
 
-  // 1. Uygulama açılışında oturum ve yerel önbelleği yükle + Firebase Auth oturumunu dinle
+  // 1. Uygulama açılışında Firebase Auth oturumunu ve yerel profili eşleştirerek yükle
   useEffect(() => {
-    async function initStorage() {
-      try {
-        const [storedUser, storedCapsules] = await Promise.all([
-          storageService.loadUserProfile(),
-          storageService.loadCapsules(),
-        ]);
-        if (storedUser) setCurrentUser(storedUser);
-        if (storedCapsules) setCapsulesList(storedCapsules);
-      } catch (err) {
-        console.warn('Storage init failed:', err);
-      } finally {
-        setIsLoading(false);
-      }
-    }
-    initStorage();
-
-    const unsubAuth = storageService.subscribeToAuthState((fbUser) => {
-      setFirebaseAuthUid(fbUser ? fbUser.uid : null);
-    });
-    return () => unsubAuth();
-  }, []);
-
-  // 2. Kullanıcı giriş yaptığında veya Firebase oturumu hazır olduğunda Firestore ile canlı senkronize ol
-  useEffect(() => {
-    const activeUid = firebaseAuthUid || currentUser?.id;
-    if (!activeUid) return;
-
     let isMounted = true;
 
-    async function syncAndFetch() {
-      // Yerelde kalmış kapsülleri (örn: webde kurallar öncesi kaydedilenler) buluta aktar
+    if (!isFirebaseConfigured) {
+      async function initLocalOnly() {
+        try {
+          const [storedUser, storedCapsules] = await Promise.all([
+            storageService.loadUserProfile(),
+            storageService.loadCapsules(),
+          ]);
+          if (isMounted && storedUser) setCurrentUser(storedUser);
+          if (isMounted && storedCapsules) setCapsulesList(storedCapsules);
+        } finally {
+          if (isMounted) setIsLoading(false);
+        }
+      }
+      initLocalOnly();
+      return () => {
+        isMounted = false;
+      };
+    }
+
+    const unsubAuth = storageService.subscribeToAuthState(async (fbUser) => {
+      if (!isMounted) return;
+
+      const isVerified =
+        fbUser &&
+        (fbUser.emailVerified ||
+          (fbUser.providerData || []).some((p) => p.providerId === 'google.com'));
+
+      if (isVerified) {
+        setFirebaseAuthUid(fbUser.uid);
+        const storedUser = await storageService.loadUserProfile();
+        if (!isMounted) return;
+        if (storedUser && storedUser.id === fbUser.uid) {
+          setCurrentUser(storedUser);
+        } else {
+          setCurrentUser({
+            id: fbUser.uid,
+            name: fbUser.displayName || (fbUser.email ? fbUser.email.split('@')[0] : 'Kullanıcı'),
+            email: fbUser.email || '',
+            phone: '',
+            avatar:
+              fbUser.photoURL ||
+              'https://ui-avatars.com/api/?name=' +
+                encodeURIComponent(fbUser.displayName || fbUser.email || 'User') +
+                '&background=731C28&color=FAF7F2',
+          });
+        }
+      } else {
+        // Firebase oturumu kapalı veya e-posta doğrulanmamışsa eski yerel oturumu temizle
+        setFirebaseAuthUid(null);
+        setCurrentUser(null);
+        setCapsulesList([]);
+      }
+
+      if (isMounted) setIsLoading(false);
+    });
+
+    return () => {
+      isMounted = false;
+      unsubAuth();
+    };
+  }, []);
+
+  // 2. Firebase Auth oturumu aktif olduğunda ÖNCE yereli senkronize et, SONRA canlı dinlemeyi başlat
+  useEffect(() => {
+    if (!firebaseAuthUid) return;
+
+    let isMounted = true;
+    let unsubCapsules = () => {};
+    let unsubUser = () => {};
+
+    async function startLiveSync() {
+      // 1. Varsa yerelde kalmış kapsülleri önce Firestore'a yükle (üzerine yazılmadan önce!)
       await storageService.syncLocalCapsulesToFirestore();
+      if (!isMounted) return;
+
+      // 2. Firestore'daki tüm kapsülleri hemen çek
       const latestCapsules = await storageService.loadCapsules();
       if (isMounted && latestCapsules) {
         setCapsulesList(latestCapsules);
       }
+
+      // 3. Canlı dinleyicileri başlat (Web <-> Mobil anlık senkron)
+      unsubCapsules = storageService.subscribeToCapsules((liveList) => {
+        if (isMounted) setCapsulesList(liveList);
+      });
+
+      unsubUser = storageService.subscribeToUserProfile(firebaseAuthUid, (liveUser) => {
+        if (isMounted && liveUser) {
+          setCurrentUser((prev) => ({ ...(prev || {}), ...liveUser }));
+        }
+      });
     }
-    syncAndFetch();
 
-    const unsubCapsules = storageService.subscribeToCapsules((liveList) => {
-      if (isMounted) setCapsulesList(liveList);
-    });
-
-    const unsubUser = storageService.subscribeToUserProfile(activeUid, (liveUser) => {
-      if (isMounted && liveUser) {
-        setCurrentUser((prev) => ({ ...(prev || {}), ...liveUser }));
-      }
-    });
+    startLiveSync();
 
     return () => {
       isMounted = false;
       unsubCapsules();
       unsubUser();
     };
-  }, [currentUser?.id, firebaseAuthUid]);
+  }, [firebaseAuthUid]);
 
   // Oturumu kapat
   const handleLogout = async () => {
@@ -198,7 +247,12 @@ function MainApp() {
     return wrapForWeb(
       <SafeAreaView style={styles.container}>
         <StatusBar style="light" />
-        <AuthScreen onAuthSuccess={(user) => setCurrentUser(user)} />
+        <AuthScreen
+          onAuthSuccess={(user) => {
+            setCurrentUser(user);
+            if (user?.id) setFirebaseAuthUid(user.id);
+          }}
+        />
       </SafeAreaView>
     );
   }

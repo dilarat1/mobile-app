@@ -698,13 +698,17 @@ export const storageService = {
 
   // Kapsülleri canlı dinle (Firebase varsa gerçek zamanlı, cihazlar arası tam senkron)
   subscribeToCapsules(onUpdate) {
-    if (isFirebaseConfigured && db) {
+    if (isFirebaseConfigured && db && auth?.currentUser) {
       try {
-        const q = query(collection(db, 'capsules'), orderBy('createdAtMs', 'desc'));
+        const colRef = collection(db, 'capsules');
         return onSnapshot(
-          q,
+          colRef,
           async (snapshot) => {
             const remoteList = snapshot.docs.map((d) => hydrateCapsule(d.data()));
+            // Boş önbellek (fromCache) snapshot'ı ile ekranı veya yerel kayıtları asla sıfırlama
+            if (remoteList.length === 0 && snapshot.metadata.fromCache) {
+              return;
+            }
             let localList = [];
             try {
               const stored = await AsyncStorage.getItem(CAPSULES_STORAGE_KEY);
@@ -713,7 +717,6 @@ export const storageService = {
               // ignore
             }
             const mergedMap = new Map();
-            // Henüz buluta ulaşmamış yerel kapsülleri koru, buluttan gelenleri esas al
             localList.forEach((c) => {
               if (c && c._pendingSync) {
                 mergedMap.set(c.id, hydrateCapsule(c));
@@ -755,8 +758,7 @@ export const storageService = {
 
     if (isFirebaseConfigured && db && auth?.currentUser) {
       try {
-        const q = query(collection(db, 'capsules'), orderBy('createdAtMs', 'desc'));
-        const snap = await getDocs(q);
+        const snap = await getDocs(collection(db, 'capsules'));
         const remoteList = snap.docs.map((d) => hydrateCapsule(d.data()));
         const mergedMap = new Map();
         localList.forEach((c) => {
@@ -770,14 +772,12 @@ export const storageService = {
         const merged = Array.from(mergedMap.values()).sort(
           (a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0)
         );
-        if (merged.length > 0 || remoteList.length === 0) {
-          try {
-            await AsyncStorage.setItem(CAPSULES_STORAGE_KEY, JSON.stringify(merged));
-          } catch (e) {
-            // ignore
-          }
-          return merged;
+        try {
+          await AsyncStorage.setItem(CAPSULES_STORAGE_KEY, JSON.stringify(merged));
+        } catch (e) {
+          // ignore
         }
+        return merged;
       } catch (e) {
         console.warn('Firestore load error:', e);
       }
