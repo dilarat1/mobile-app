@@ -168,14 +168,13 @@ export const storageService = {
     return { exists: false };
   },
 
-  // Gerçek kayıtlı kullanıcı ara (Kullanıcı adı, Telefon, Ad Soyad veya E-posta; dönen nesnede mail/telefon gizlenir)
+  // Gerçek kayıtlı kullanıcı ara (Yalnızca Kullanıcı Adı veya Ad Soyad ile; e-posta ve telefonla arama kapalı)
   async findRegisteredUser(queryText) {
     const raw = (queryText || '').trim();
     if (!raw) return { found: false };
 
     const normText = raw.toLowerCase();
     const normUname = normalizeUsername(raw);
-    const normPhone = normalizePhone(raw);
 
     if (isFirebaseConfigured && db) {
       try {
@@ -184,9 +183,7 @@ export const storageService = {
         const match = allUsers.find(
           (u) =>
             (normUname && u.username && u.username.toLowerCase() === normUname) ||
-            (normPhone.length >= 10 && u.phone && u.phone === normPhone) ||
-            (u.name && u.name.toLowerCase() === normText) ||
-            (u.email && u.email.toLowerCase() === normText)
+            (u.name && u.name.toLowerCase() === normText)
         );
         if (match) {
           return { found: true, user: toPublicUser(match) };
@@ -202,21 +199,18 @@ export const storageService = {
     const localMatch = localUsers.find(
       (u) =>
         (normUname && u.username && u.username.toLowerCase() === normUname) ||
-        (normPhone.length >= 10 && u.phone && u.phone === normPhone) ||
-        (u.name && u.name.toLowerCase() === normText) ||
-        (u.email && u.email.toLowerCase() === normText)
+        (u.name && u.name.toLowerCase() === normText)
     );
     return localMatch ? { found: true, user: toPublicUser(localMatch) } : { found: false };
   },
 
-  // Arkadaş ekleme ekranı için kullanıcı arama (Kullanıcı adı veya telefon numarasıyla; e-posta ve numara sonuçta GİZLİ tutulur)
+  // Arkadaş ekleme ekranı için kullanıcı arama (Yalnızca @kullaniciadi ve ad soyad ile; telefon/e-posta araması kapalı)
   async searchUsersPublic(queryText, currentUid) {
     const raw = (queryText || '').trim();
     if (!raw) return [];
 
     const normText = raw.toLowerCase();
     const normUname = normalizeUsername(raw);
-    const normPhone = normalizePhone(raw);
 
     let allUsers = [];
     if (isFirebaseConfigured && db) {
@@ -234,9 +228,8 @@ export const storageService = {
       .filter((u) => u && u.id && u.id !== currentUid)
       .filter((u) => {
         const unameMatch = normUname && u.username && u.username.toLowerCase().includes(normUname);
-        const phoneMatch = normPhone.length >= 10 && u.phone && u.phone === normPhone;
         const nameMatch = u.name && u.name.toLowerCase().includes(normText);
-        return unameMatch || phoneMatch || nameMatch;
+        return unameMatch || nameMatch;
       })
       .map(toPublicUser);
   },

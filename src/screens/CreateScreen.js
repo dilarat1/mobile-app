@@ -891,12 +891,12 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
               )}
 
               <Text style={styles.inputLabel}>
-                Kullanıcı Adı (@...) veya Telefon Numarası ile Ara
+                Kullanıcı Adı (@...) veya Ad Soyad ile Ara
               </Text>
               <View style={styles.addFriendRow}>
                 <TextInput
                   style={[styles.textInput, styles.friendInput]}
-                  placeholder="@kullaniciadi veya 05XX..."
+                  placeholder="@kullaniciadi veya ad soyad..."
                   placeholderTextColor="#998"
                   autoCapitalize="none"
                   value={friendQuery}

@@ -105,7 +105,7 @@ export default function FriendsScreen({
     <View style={styles.container}>
       <GinghamHeader
         title="Arkadaşlar"
-        subtitle="Kullanıcı Adı veya Numara ile Ekle"
+        subtitle="Kullanıcı Adı ile Arkadaş Bul"
       />
 
       <ScrollView
@@ -153,13 +153,13 @@ export default function FriendsScreen({
             <Text style={styles.sectionTitle}>Arkadaş Ara ve Ekle</Text>
           </View>
           <Text style={styles.sectionSub}>
-            Kullanıcı adı (@...), ad soyad veya telefon numarası ile ara. Sonuçlarda e-posta ve telefon numaraları gizli tutulur.
+            Kullanıcı adı (@...) veya ad soyad ile ara. E-posta ve telefon numaraları tamamen gizlidir.
           </Text>
 
           <View style={styles.rowGap}>
             <TextInput
               style={[styles.textInput, { flex: 1, marginBottom: 0 }]}
-              placeholder="@kullaniciadi veya 05XX..."
+              placeholder="@kullaniciadi veya ad soyad..."
               placeholderTextColor="#998"
               autoCapitalize="none"
               value={searchQuery}
@@ -304,7 +304,7 @@ export default function FriendsScreen({
               <Ionicons name="people-outline" size={32} color={colors.burgundy} />
               <Text style={styles.emptyTitle}>Henüz Arkadaşın Yok</Text>
               <Text style={styles.emptySub}>
-                Yukarıdan kullanıcı adı veya numarayla arkadaş ekleyebilir, kapsül oluştururken tek dokunuşla etiketleyebilirsin.
+                Yukarıdan @kullaniciadi ile arkadaş ekleyebilir, kapsül oluştururken tek dokunuşla etiketleyebilirsin.
               </Text>
             </View>
           ) : (
