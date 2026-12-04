@@ -256,9 +256,10 @@ function MainApp() {
     }
   };
 
-  // Grup kapsülüne etiketli katılımcı tarafından yeni anı eklendiğinde
+  // Grup kapsülüne etiketli katılımcı tarafından yeni anı eklendiğinde (sadece mühürlüyken)
   const handleAddMemory = async (capsuleId, newMemoryOrArray) => {
     const target = capsulesList.find((c) => c.id === capsuleId);
+    if (!target || target.isUnlocked) return;
     const currentMemories = target?.memories || [];
     const additions = Array.isArray(newMemoryOrArray)
       ? newMemoryOrArray

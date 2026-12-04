@@ -676,26 +676,14 @@ export default function CapsuleDetailModal({
                 fallbackTitle={capsule.title}
                 fallbackDescription={capsule.description}
               />
-
-              {isGroupParticipant && onAddMemory && (
-                <TouchableOpacity
-                  style={styles.addMemoryFullBtn}
-                  onPress={() => {
-                    setSuccessMsg('');
-                    setShowAddMemoryModal(true);
-                  }}
-                >
-                  <Text style={styles.addMemoryFullBtnText}>+ Grup Kapsülüne Anı Ekle</Text>
-                </TouchableOpacity>
-              )}
             </View>
           )}
 
           <View style={{ height: 40 }} />
         </ScrollView>
 
-        {/* Grup Katılımcısı İçin Anı Ekleme Modalı (Fotoğraf + Ses/Müzik + Post-it) */}
-        {showAddMemoryModal && (
+        {/* Grup Katılımcısı İçin Anı Ekleme Modalı (Sadece kapsül mühürlüyken açılır) */}
+        {!unlocked && showAddMemoryModal && (
           <View style={styles.newMemoryModalOverlay}>
             <View style={[styles.newMemoryModalCard, { maxHeight: '85%' }]}>
               <ScrollView showsVerticalScrollIndicator={false}>

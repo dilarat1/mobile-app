@@ -275,7 +275,7 @@ export default function CapsuleCard({
           <Text style={styles.likeCountText}> {likeCount} Nostalji</Text>
         </TouchableOpacity>
 
-        {isGroupParticipant && onPressCard && (
+        {!unlocked && isGroupParticipant && onPressCard && (
           <TouchableOpacity
             style={styles.addMemoryBtn}
             onPress={onPressCard}
