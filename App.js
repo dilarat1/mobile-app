@@ -19,6 +19,7 @@ import CreateScreen from './src/screens/CreateScreen';
 import InboxScreen from './src/screens/InboxScreen';
 import FriendsScreen from './src/screens/FriendsScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
+import FriendProfileModal from './src/screens/FriendProfileModal';
 import CapsuleDetailModal from './src/screens/CapsuleDetailModal';
 import GinghamHeader from './src/components/GinghamHeader';
 
@@ -76,6 +77,7 @@ function MainApp() {
   });
   const [isLoading, setIsLoading] = useState(true);
   const [selectedCapsule, setSelectedCapsule] = useState(null);
+  const [selectedFriendProfile, setSelectedFriendProfile] = useState(null);
 
   // 1. Uygulama açılışında Firebase Auth oturumunu ve yerel profili eşleştirerek yükle
   useEffect(() => {
@@ -296,12 +298,23 @@ function MainApp() {
             currentUser={currentUser}
             onNavigateToCreate={() => setCurrentTab('create')}
             onSelectCapsule={(cap) => setSelectedCapsule(cap)}
+            onPressAuthor={(author) => {
+              if (!author) return;
+              if (author.id && author.id === currentUser?.id) {
+                setCurrentTab('profile');
+              } else {
+                const matchedFriend = friendshipsState.friends.find(
+                  (f) => f.id === author.id
+                );
+                setSelectedFriendProfile(matchedFriend || author);
+              }
+            }}
             onUnlockCapsule={handleUnlockCapsule}
             onDeleteCapsule={handleDeleteCapsule}
           />
         )}
 
-        {/* 2. SEKME: ARKADAŞLAR (Kullanıcı Adı & Numara ile Arkadaş Ekle) */}
+        {/* 2. SEKME: ARKADAŞLAR (Kullanıcı Adı ile Arkadaş Bul) */}
         {currentTab === 'friends' && (
           <FriendsScreen
             currentUser={currentUser}
@@ -309,6 +322,7 @@ function MainApp() {
             incomingRequests={friendshipsState.incomingRequests}
             outgoingRequests={friendshipsState.outgoingRequests}
             onUserUpdated={(updatedUser) => setCurrentUser(updatedUser)}
+            onSelectFriend={(friend) => setSelectedFriendProfile(friend)}
           />
         )}
 
@@ -341,6 +355,20 @@ function MainApp() {
           />
         )}
       </View>
+
+      {/* ARKADAŞ PROFİL & KAPSÜL AKIŞI MODALI */}
+      {selectedFriendProfile && (
+        <FriendProfileModal
+          visible={!!selectedFriendProfile}
+          friend={selectedFriendProfile}
+          capsules={capsulesList}
+          currentUser={currentUser}
+          onClose={() => setSelectedFriendProfile(null)}
+          onSelectCapsule={(cap) => setSelectedCapsule(cap)}
+          onUnlockCapsule={handleUnlockCapsule}
+          onDeleteCapsule={handleDeleteCapsule}
+        />
+      )}
 
       {/* DETAY VE SCRAPBOOK AÇILIŞ MODALI */}
       {selectedCapsule && (

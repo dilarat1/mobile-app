@@ -17,6 +17,7 @@ export default function FeedScreen({
   currentUser,
   onNavigateToCreate,
   onSelectCapsule,
+  onPressAuthor,
   onUnlockCapsule,
   onDeleteCapsule,
 }) {
@@ -38,6 +39,7 @@ export default function FeedScreen({
             capsule={item}
             currentUser={currentUser}
             onPressCard={() => onSelectCapsule && onSelectCapsule(item)}
+            onPressAuthor={onPressAuthor}
             onUnlockSuccess={onUnlockCapsule}
             onDelete={onDeleteCapsule}
           />

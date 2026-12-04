@@ -20,6 +20,7 @@ export default function FriendsScreen({
   incomingRequests = [],
   outgoingRequests = [],
   onUserUpdated,
+  onSelectFriend,
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
@@ -218,13 +219,19 @@ export default function FriendsScreen({
             const rel = getRelationStatus(user.id);
             return (
               <View key={user.id} style={styles.userRow}>
-                <Image source={{ uri: user.avatar }} style={styles.avatar} />
-                <View style={styles.userInfo}>
-                  <Text style={styles.userName}>{user.name}</Text>
-                  <Text style={styles.userHandle}>
-                    {user.username ? `@${user.username}` : 'Kullanıcı adı henüz yok'}
-                  </Text>
-                </View>
+                <TouchableOpacity
+                  style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}
+                  onPress={() => onSelectFriend && onSelectFriend(user)}
+                  activeOpacity={0.75}
+                >
+                  <Image source={{ uri: user.avatar }} style={styles.avatar} />
+                  <View style={styles.userInfo}>
+                    <Text style={styles.userName}>{user.name}</Text>
+                    <Text style={styles.userHandle}>
+                      {user.username ? `@${user.username}` : 'Kullanıcı adı henüz yok'}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
 
                 {rel === 'friend' ? (
                   <View style={styles.statusPillGreen}>
@@ -310,13 +317,19 @@ export default function FriendsScreen({
           ) : (
             friends.map((f) => (
               <View key={f.id} style={styles.userRow}>
-                <Image source={{ uri: f.avatar }} style={styles.avatar} />
-                <View style={styles.userInfo}>
-                  <Text style={styles.userName}>{f.name}</Text>
-                  <Text style={styles.userHandle}>
-                    {f.username ? `@${f.username}` : 'TimeCapsule Üyesi'}
-                  </Text>
-                </View>
+                <TouchableOpacity
+                  style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}
+                  onPress={() => onSelectFriend && onSelectFriend(f)}
+                  activeOpacity={0.75}
+                >
+                  <Image source={{ uri: f.avatar }} style={styles.avatar} />
+                  <View style={styles.userInfo}>
+                    <Text style={styles.userName}>{f.name}</Text>
+                    <Text style={styles.userHandle}>
+                      {f.username ? `@${f.username}` : 'TimeCapsule Üyesi'}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
                 <TouchableOpacity
                   style={styles.rejectBtn}
                   onPress={() => handleRespond(f.friendshipId, false)}

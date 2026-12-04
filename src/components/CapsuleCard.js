@@ -14,6 +14,7 @@ export default function CapsuleCard({
   currentUser,
   onUnlockSuccess,
   onPressCard,
+  onPressAuthor,
   onDelete,
 }) {
   const [isUnlocked, setIsUnlocked] = useState(capsule.isUnlocked);
@@ -115,11 +116,18 @@ export default function CapsuleCard({
 
       {/* 1. ÜST BİLGİ ALANI (Yazar, Grup Bilgisi, Tarih) */}
       <View style={styles.headerRow}>
-        <Image source={{ uri: capsule.author.avatar }} style={styles.avatar} />
-        <View style={styles.authorInfo}>
-          <Text style={styles.authorName}>{capsule.author.name}</Text>
-          <Text style={styles.createdDate}>{capsule.createdAt}</Text>
-        </View>
+        <TouchableOpacity
+          style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}
+          onPress={() => onPressAuthor && onPressAuthor(capsule.author)}
+          disabled={!onPressAuthor}
+          activeOpacity={0.75}
+        >
+          <Image source={{ uri: capsule.author.avatar }} style={styles.avatar} />
+          <View style={styles.authorInfo}>
+            <Text style={styles.authorName}>{capsule.author.name}</Text>
+            <Text style={styles.createdDate}>{capsule.createdAt}</Text>
+          </View>
+        </TouchableOpacity>
 
         {/* Grup veya Tekil Etiketi */}
         <View
