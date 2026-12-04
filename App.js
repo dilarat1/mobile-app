@@ -17,6 +17,7 @@ import AuthScreen from './src/screens/AuthScreen';
 import FeedScreen from './src/screens/FeedScreen';
 import CreateScreen from './src/screens/CreateScreen';
 import InboxScreen from './src/screens/InboxScreen';
+import FriendsScreen from './src/screens/FriendsScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
 import CapsuleDetailModal from './src/screens/CapsuleDetailModal';
 import GinghamHeader from './src/components/GinghamHeader';
@@ -68,6 +69,11 @@ function MainApp() {
   const [capsulesList, setCapsulesList] = useState([]);
   const [currentUser, setCurrentUser] = useState(null);
   const [firebaseAuthUid, setFirebaseAuthUid] = useState(null);
+  const [friendshipsState, setFriendshipsState] = useState({
+    friends: [],
+    incomingRequests: [],
+    outgoingRequests: [],
+  });
   const [isLoading, setIsLoading] = useState(true);
   const [selectedCapsule, setSelectedCapsule] = useState(null);
 
@@ -144,6 +150,7 @@ function MainApp() {
     let isMounted = true;
     let unsubCapsules = () => {};
     let unsubUser = () => {};
+    let unsubFriends = () => {};
 
     async function startLiveSync() {
       // 1. Varsa yerelde kalmış kapsülleri önce Firestore'a yükle (üzerine yazılmadan önce!)
@@ -166,6 +173,12 @@ function MainApp() {
           setCurrentUser((prev) => ({ ...(prev || {}), ...liveUser }));
         }
       });
+
+      unsubFriends = storageService.subscribeToFriendships(firebaseAuthUid, (liveFriends) => {
+        if (isMounted && liveFriends) {
+          setFriendshipsState(liveFriends);
+        }
+      });
     }
 
     startLiveSync();
@@ -174,6 +187,7 @@ function MainApp() {
       isMounted = false;
       unsubCapsules();
       unsubUser();
+      unsubFriends();
     };
   }, [firebaseAuthUid]);
 
@@ -279,27 +293,22 @@ function MainApp() {
           />
         )}
 
-        {/* 2. SEKME: KEŞFET (Yakındaki Konum & Topluluk Kapsülleri) */}
-        {currentTab === 'explore' && (
-          <View style={styles.contentArea}>
-            <GinghamHeader
-              title="Keşfet"
-              subtitle="Çevrendeki Konum & Topluluk Kapsülleri"
-            />
-            <View style={styles.placeholderBox}>
-              <Ionicons name="compass-outline" size={44} color={colors.burgundy} />
-              <Text style={styles.placeholderTitle}>Konum & Topluluk Keşfi</Text>
-              <Text style={styles.placeholderDesc}>
-                Mekan kilidi olan kapsülleri harita/yakınlık radarında burada göstereceğiz.
-              </Text>
-            </View>
-          </View>
+        {/* 2. SEKME: ARKADAŞLAR (Kullanıcı Adı & Numara ile Arkadaş Ekle) */}
+        {currentTab === 'friends' && (
+          <FriendsScreen
+            currentUser={currentUser}
+            friends={friendshipsState.friends}
+            incomingRequests={friendshipsState.incomingRequests}
+            outgoingRequests={friendshipsState.outgoingRequests}
+            onUserUpdated={(updatedUser) => setCurrentUser(updatedUser)}
+          />
         )}
 
         {/* 3. SEKME: OLUŞTUR */}
         {currentTab === 'create' && (
           <CreateScreen
             currentUser={currentUser}
+            friends={friendshipsState.friends}
             onCapsuleCreated={handleCapsuleCreated}
           />
         )}
@@ -364,18 +373,18 @@ function MainApp() {
 
           <TouchableOpacity
             style={styles.tabButton}
-            onPress={() => setCurrentTab('explore')}
+            onPress={() => setCurrentTab('friends')}
             activeOpacity={0.7}
           >
             <Ionicons
-              name={currentTab === 'explore' ? 'compass' : 'compass-outline'}
+              name={currentTab === 'friends' ? 'people' : 'people-outline'}
               size={22}
-              color={currentTab === 'explore' ? colors.burgundy : colors.textMuted}
+              color={currentTab === 'friends' ? colors.burgundy : colors.textMuted}
             />
-            <Text style={[styles.tabLabel, currentTab === 'explore' && styles.tabLabelActive]}>
-              Keşfet
+            <Text style={[styles.tabLabel, currentTab === 'friends' && styles.tabLabelActive]}>
+              Arkadaşlar
             </Text>
-            {currentTab === 'explore' && <View style={styles.activeDot} />}
+            {currentTab === 'friends' && <View style={styles.activeDot} />}
           </TouchableOpacity>
 
           <TouchableOpacity

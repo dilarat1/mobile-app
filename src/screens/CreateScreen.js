@@ -37,7 +37,7 @@ import {
   resolveMusicLinkDetails,
 } from '../utils/mediaUtils';
 
-export default function CreateScreen({ currentUser, onCapsuleCreated }) {
+export default function CreateScreen({ currentUser, friends = [], onCapsuleCreated }) {
   const userName = currentUser?.name || 'Kullanıcı';
   const userAvatar =
     currentUser?.avatar ||
@@ -59,7 +59,7 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
     {
       id: currentUser?.id || 'self',
       name: userName,
-      email: currentUser?.email || '',
+      username: currentUser?.username || '',
     },
   ]);
 
@@ -428,12 +428,29 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
         {
           id: res.user.id,
           name: res.user.name,
-          email: res.user.email,
+          username: res.user.username || '',
         },
       ]);
       setFriendQuery('');
     } finally {
       setIsSearchingFriend(false);
+    }
+  };
+
+  const handleToggleQuickFriend = (friend) => {
+    setFriendError('');
+    const exists = taggedUsers.some((u) => u.id === friend.id);
+    if (exists) {
+      handleRemoveFriend(friend.id);
+    } else {
+      setTaggedUsers([
+        ...taggedUsers,
+        {
+          id: friend.id,
+          name: friend.name,
+          username: friend.username || '',
+        },
+      ]);
     }
   };
 
@@ -838,13 +855,48 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
 
           {isGroup && (
             <View style={styles.groupAddArea}>
+              {friends.length > 0 && (
+                <View style={{ marginBottom: 10 }}>
+                  <Text style={styles.inputLabel}>Arkadaşlarından Hızlı Seç</Text>
+                  <View style={styles.friendChipsWrap}>
+                    {friends.map((f) => {
+                      const isTagged = taggedUsers.some((u) => u.id === f.id);
+                      return (
+                        <TouchableOpacity
+                          key={f.id}
+                          style={[
+                            styles.friendChip,
+                            isTagged && { backgroundColor: colors.burgundy, borderColor: colors.burgundyDark },
+                          ]}
+                          onPress={() => handleToggleQuickFriend(f)}
+                        >
+                          <Text
+                            style={[
+                              styles.friendChipText,
+                              isTagged && { color: '#FFFFFF' },
+                            ]}
+                          >
+                            {f.username ? `@${f.username}` : f.name}
+                          </Text>
+                          <Ionicons
+                            name={isTagged ? 'checkmark-circle' : 'add-circle-outline'}
+                            size={14}
+                            color={isTagged ? '#FFFFFF' : colors.burgundy}
+                          />
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+              )}
+
               <Text style={styles.inputLabel}>
-                Kayıtlı Kullanıcı Ara (E-posta, Telefon veya Ad Soyad)
+                Kullanıcı Adı (@...) veya Telefon Numarası ile Ara
               </Text>
               <View style={styles.addFriendRow}>
                 <TextInput
                   style={[styles.textInput, styles.friendInput]}
-                  placeholder="ornek@mail.com veya 05XX..."
+                  placeholder="@kullaniciadi veya 05XX..."
                   placeholderTextColor="#998"
                   autoCapitalize="none"
                   value={friendQuery}
@@ -873,10 +925,11 @@ export default function CreateScreen({ currentUser, onCapsuleCreated }) {
               <View style={styles.friendChipsWrap}>
                 {taggedUsers.map((u) => {
                   const isSelf = u.id === (currentUser?.id || 'self');
+                  const label = u.username ? `${u.name} (@${u.username})` : u.name;
                   return (
                     <View key={u.id} style={styles.friendChip}>
                       <Text style={styles.friendChipText}>
-                        {isSelf ? `${u.name} (Sen)` : u.name}
+                        {isSelf ? `${u.name} (Sen)` : label}
                       </Text>
                       {!isSelf && (
                         <TouchableOpacity onPress={() => handleRemoveFriend(u.id)}>

@@ -20,12 +20,21 @@ export default function ProfileScreen({
   onUserUpdated,
   onLogout,
 }) {
+  const [usernameInput, setUsernameInput] = useState(currentUser?.username || '');
+  const [isEditingUsername, setIsEditingUsername] = useState(!currentUser?.username);
+  const [isSavingUsername, setIsSavingUsername] = useState(false);
+
   const [phoneInput, setPhoneInput] = useState(
     currentUser?.phoneDisplay || currentUser?.phone || ''
   );
   const [isEditingPhone, setIsEditingPhone] = useState(!currentUser?.phone);
   const [isSaving, setIsSaving] = useState(false);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
+
+  useEffect(() => {
+    setUsernameInput(currentUser?.username || '');
+    setIsEditingUsername(!currentUser?.username);
+  }, [currentUser?.username]);
 
   useEffect(() => {
     setPhoneInput(currentUser?.phoneDisplay || currentUser?.phone || '');
@@ -37,6 +46,31 @@ export default function ProfileScreen({
   );
   const unlockedCount = userCapsules.filter((c) => c.isUnlocked).length;
   const lockedCount = userCapsules.length - unlockedCount;
+
+  const handleSaveUsername = async () => {
+    setFeedback({ type: '', text: '' });
+    if (!usernameInput.trim()) {
+      setFeedback({ type: 'error', text: 'Lütfen bir kullanıcı adı yaz.' });
+      return;
+    }
+
+    setIsSavingUsername(true);
+    try {
+      const res = await storageService.updateUsername(currentUser, usernameInput);
+      if (!res.ok) {
+        setFeedback({ type: 'error', text: res.error || 'Kullanıcı adı kaydedilemedi.' });
+        return;
+      }
+      if (onUserUpdated) onUserUpdated(res.user);
+      setIsEditingUsername(false);
+      setFeedback({
+        type: 'success',
+        text: `Kullanıcı adın @${res.user.username} olarak kaydedildi. Arkadaşların artık seni bu isimle bulabilir.`,
+      });
+    } finally {
+      setIsSavingUsername(false);
+    }
+  };
 
   const handleLinkPhone = async () => {
     setFeedback({ type: '', text: '' });
@@ -88,6 +122,9 @@ export default function ProfileScreen({
             style={styles.avatar}
           />
           <Text style={styles.userName}>{currentUser?.name || 'Kullanıcı'}</Text>
+          <Text style={[styles.userEmail, { fontWeight: '700', color: colors.burgundy }]}>
+            {currentUser?.username ? `@${currentUser.username}` : '@kullaniciadi_belirlenmedi'}
+          </Text>
           <Text style={styles.userEmail}>{currentUser?.email || ''}</Text>
 
           <View style={styles.statsRow}>
@@ -115,8 +152,61 @@ export default function ProfileScreen({
             <Text style={styles.sectionTitle}>Hesap Doğrulama (Mail & Telefon)</Text>
           </View>
           <Text style={styles.sectionSub}>
-            E-posta adresin ve telefon numaran doğrulandığında ikisiyle de giriş yapabilir, arkadaşların seni numaranla bulabilir.
+            Arkadaşların seni yalnızca kullanıcı adınla görür; e-posta ve telefon numaran gizli kalır.
           </Text>
+
+          {/* Kullanıcı Adı satırı */}
+          <View style={styles.infoRow}>
+            <View style={styles.infoLeft}>
+              <Ionicons name="at-outline" size={16} color={colors.burgundy} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.infoLabel}>Kullanıcı Adı</Text>
+                <Text style={styles.infoValue}>
+                  {currentUser?.username ? `@${currentUser.username}` : 'Henüz belirlenmedi'}
+                </Text>
+              </View>
+            </View>
+            <TouchableOpacity
+              style={styles.changeBtn}
+              onPress={() => {
+                setIsEditingUsername(!isEditingUsername);
+                setFeedback({ type: '', text: '' });
+              }}
+            >
+              <Text style={styles.changeBtnText}>
+                {isEditingUsername ? 'Vazgeç' : currentUser?.username ? 'Güncelle' : 'Belirle'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {isEditingUsername && (
+            <View style={[styles.phoneForm, { marginBottom: 10 }]}>
+              <Text style={styles.inputLabel}>Kullanıcı Adın (@ olmadan)</Text>
+              <TextInput
+                style={styles.textInput}
+                placeholder="Örn: dilaratoraman"
+                placeholderTextColor="#998"
+                autoCapitalize="none"
+                value={usernameInput}
+                onChangeText={setUsernameInput}
+              />
+              <TouchableOpacity
+                style={styles.savePhoneBtn}
+                onPress={handleSaveUsername}
+                disabled={isSavingUsername}
+                activeOpacity={0.85}
+              >
+                {isSavingUsername ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <>
+                    <Ionicons name="at-outline" size={16} color="#FFFFFF" />
+                    <Text style={styles.savePhoneBtnText}>Kullanıcı Adını Kaydet</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            </View>
+          )}
 
           {/* E-posta satırı */}
           <View style={styles.infoRow}>

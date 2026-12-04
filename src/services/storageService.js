@@ -29,6 +29,33 @@ import { initialCapsules } from '../data/mockCapsules';
 const CAPSULES_STORAGE_KEY = '@timecapsule_real_v3';
 const USER_PROFILE_KEY = '@timecapsule_active_user_v3';
 const REGISTERED_USERS_KEY = '@timecapsule_users_db_v3';
+const FRIENDSHIPS_STORAGE_KEY = '@timecapsule_friends_v3';
+
+// Kullanıcı adını standartlaştır ("@Dilara Toraman" -> "dilaratoraman")
+export const normalizeUsername = (username) => {
+  if (!username) return '';
+  return username
+    .trim()
+    .replace(/^@+/, '')
+    .toLowerCase()
+    .replace(/\s+/g, '')
+    .replace(/[^a-z0-9._]/g, '');
+};
+
+// Başka kullanıcılara gösterilecek gizlilik korumalı profil (E-posta ve telefon gizlenir)
+export const toPublicUser = (u) => {
+  if (!u) return null;
+  return {
+    id: u.id,
+    name: u.name || 'Kullanıcı',
+    username: u.username || '',
+    avatar:
+      u.avatar ||
+      'https://ui-avatars.com/api/?name=' +
+        encodeURIComponent(u.name || 'User') +
+        '&background=731C28&color=FAF7F2',
+  };
+};
 
 // Telefon numarasını standartlaştır (örn: "0532 111 22 33" -> "5321112233")
 export const normalizePhone = (phone) => {
@@ -90,10 +117,11 @@ export const storageService = {
     }
   },
 
-  // E-posta veya Telefon zaten kayıtlı mı kontrol et (Ayrı hesap açılmasını engeller!)
-  async checkAccountExists({ email, phone }) {
+  // E-posta, Telefon veya Kullanıcı Adı zaten kayıtlı mı kontrol et
+  async checkAccountExists({ email, phone, username }) {
     const normEmail = email.trim().toLowerCase();
     const normPhone = normalizePhone(phone);
+    const normUsername = normalizeUsername(username);
 
     if (isFirebaseConfigured && db) {
       try {
@@ -106,6 +134,12 @@ export const storageService = {
           const phoneSnap = await getDocs(query(usersRef, where('phone', '==', normPhone)));
           if (!phoneSnap.empty) {
             return { exists: true, reason: 'Bu telefon numarası zaten bir hesaba bağlı.' };
+          }
+        }
+        if (normUsername) {
+          const unameSnap = await getDocs(query(usersRef, where('username', '==', normUsername)));
+          if (!unameSnap.empty) {
+            return { exists: true, reason: `@${normUsername} kullanıcı adı zaten alınmış.` };
           }
         }
       } catch (err) {
@@ -125,15 +159,22 @@ export const storageService = {
         return { exists: true, reason: 'Bu telefon numarası zaten bir hesaba bağlı.' };
       }
     }
+    if (normUsername) {
+      const unameMatch = users.find((u) => u.username === normUsername);
+      if (unameMatch) {
+        return { exists: true, reason: `@${normUsername} kullanıcı adı zaten alınmış.` };
+      }
+    }
     return { exists: false };
   },
 
-  // Gerçek kayıtlı kullanıcı ara (E-posta, Telefon veya Ad Soyad ile - hesabı olmayan etiketlenemez)
+  // Gerçek kayıtlı kullanıcı ara (Kullanıcı adı, Telefon, Ad Soyad veya E-posta; dönen nesnede mail/telefon gizlenir)
   async findRegisteredUser(queryText) {
     const raw = (queryText || '').trim();
     if (!raw) return { found: false };
 
     const normText = raw.toLowerCase();
+    const normUname = normalizeUsername(raw);
     const normPhone = normalizePhone(raw);
 
     if (isFirebaseConfigured && db) {
@@ -142,12 +183,13 @@ export const storageService = {
         const allUsers = usersSnap.docs.map((d) => d.data());
         const match = allUsers.find(
           (u) =>
-            (u.email && u.email.toLowerCase() === normText) ||
-            (normPhone && u.phone && u.phone === normPhone) ||
-            (u.name && u.name.toLowerCase() === normText)
+            (normUname && u.username && u.username.toLowerCase() === normUname) ||
+            (normPhone.length >= 10 && u.phone && u.phone === normPhone) ||
+            (u.name && u.name.toLowerCase() === normText) ||
+            (u.email && u.email.toLowerCase() === normText)
         );
         if (match) {
-          return { found: true, user: match };
+          return { found: true, user: toPublicUser(match) };
         }
         return { found: false };
       } catch (err) {
@@ -159,19 +201,57 @@ export const storageService = {
     const localUsers = await this.getRegisteredUsers();
     const localMatch = localUsers.find(
       (u) =>
-        (u.email && u.email.toLowerCase() === normText) ||
-        (normPhone && u.phone && u.phone === normPhone) ||
-        (u.name && u.name.toLowerCase() === normText)
+        (normUname && u.username && u.username.toLowerCase() === normUname) ||
+        (normPhone.length >= 10 && u.phone && u.phone === normPhone) ||
+        (u.name && u.name.toLowerCase() === normText) ||
+        (u.email && u.email.toLowerCase() === normText)
     );
-    return localMatch ? { found: true, user: localMatch } : { found: false };
+    return localMatch ? { found: true, user: toPublicUser(localMatch) } : { found: false };
+  },
+
+  // Arkadaş ekleme ekranı için kullanıcı arama (Kullanıcı adı veya telefon numarasıyla; e-posta ve numara sonuçta GİZLİ tutulur)
+  async searchUsersPublic(queryText, currentUid) {
+    const raw = (queryText || '').trim();
+    if (!raw) return [];
+
+    const normText = raw.toLowerCase();
+    const normUname = normalizeUsername(raw);
+    const normPhone = normalizePhone(raw);
+
+    let allUsers = [];
+    if (isFirebaseConfigured && db) {
+      try {
+        const snap = await getDocs(collection(db, 'users'));
+        allUsers = snap.docs.map((d) => d.data());
+      } catch (e) {
+        allUsers = [];
+      }
+    } else {
+      allUsers = await this.getRegisteredUsers();
+    }
+
+    return allUsers
+      .filter((u) => u && u.id && u.id !== currentUid)
+      .filter((u) => {
+        const unameMatch = normUname && u.username && u.username.toLowerCase().includes(normUname);
+        const phoneMatch = normPhone.length >= 10 && u.phone && u.phone === normPhone;
+        const nameMatch = u.name && u.name.toLowerCase().includes(normText);
+        return unameMatch || phoneMatch || nameMatch;
+      })
+      .map(toPublicUser);
   },
 
   // Birleşik Kayıt: Firebase varsa gerçek doğrulama e-postası gönderir!
-  async registerUser({ fullName, email, phone, password }) {
+  async registerUser({ fullName, username, email, phone, password }) {
     const normEmail = email.trim().toLowerCase();
     const normPhone = normalizePhone(phone);
+    const normUsername = normalizeUsername(username);
 
-    const dup = await this.checkAccountExists({ email: normEmail, phone: normPhone });
+    const dup = await this.checkAccountExists({
+      email: normEmail,
+      phone: normPhone,
+      username: normUsername,
+    });
     if (dup.exists) {
       return { ok: false, error: dup.reason };
     }
@@ -190,6 +270,7 @@ export const storageService = {
         const userObj = {
           id: cred.user.uid,
           name: fullName.trim(),
+          username: normUsername,
           email: normEmail,
           phone: normPhone,
           phoneDisplay: phone.trim(),
@@ -215,6 +296,7 @@ export const storageService = {
     const newUser = {
       id: `usr_${Date.now()}`,
       name: fullName.trim(),
+      username: normUsername,
       email: normEmail,
       phone: normPhone,
       phoneDisplay: phone.trim(),
@@ -577,6 +659,185 @@ export const storageService = {
     await AsyncStorage.setItem(REGISTERED_USERS_KEY, JSON.stringify(nextUsers));
     await AsyncStorage.setItem(USER_PROFILE_KEY, JSON.stringify(updatedUser));
     return { ok: true, user: updatedUser };
+  },
+
+  // Mevcut veya yeni hesap için benzersiz @kullaniciadi belirle / güncelle
+  async updateUsername(currentUser, rawUsername) {
+    if (!currentUser || !currentUser.id) {
+      return { ok: false, error: 'Aktif kullanıcı oturumu bulunamadı.' };
+    }
+    const normUsername = normalizeUsername(rawUsername);
+    if (!normUsername || normUsername.length < 3 || normUsername.length > 24) {
+      return {
+        ok: false,
+        error: 'Kullanıcı adı en az 3, en fazla 24 karakter olmalı (harf, rakam, nokta veya alt çizgi).',
+      };
+    }
+
+    const uid = auth?.currentUser?.uid || currentUser.id;
+
+    if (isFirebaseConfigured && db) {
+      try {
+        const usersRef = collection(db, 'users');
+        const snap = await getDocs(query(usersRef, where('username', '==', normUsername)));
+        const conflict = snap.docs.find((d) => d.id !== uid);
+        if (conflict) {
+          return {
+            ok: false,
+            error: `@${normUsername} kullanıcı adı başka bir kullanıcı tarafından alınmış.`,
+          };
+        }
+
+        const updatedUser = {
+          ...currentUser,
+          id: uid,
+          username: normUsername,
+          updatedAt: new Date().toISOString(),
+        };
+
+        await setDoc(doc(db, 'users', uid), updatedUser, { merge: true });
+        await AsyncStorage.setItem(USER_PROFILE_KEY, JSON.stringify(updatedUser));
+        return { ok: true, user: updatedUser };
+      } catch (err) {
+        return {
+          ok: false,
+          error: 'Kullanıcı adı kaydedilemedi: ' + (err.message || ''),
+        };
+      }
+    }
+
+    const users = await this.getRegisteredUsers();
+    const conflict = users.find((u) => u.username === normUsername && u.id !== currentUser.id);
+    if (conflict) {
+      return { ok: false, error: `@${normUsername} kullanıcı adı zaten alınmış.` };
+    }
+    const updatedUser = { ...currentUser, username: normUsername };
+    const nextUsers = users.some((u) => u.id === currentUser.id)
+      ? users.map((u) => (u.id === currentUser.id ? updatedUser : u))
+      : [...users, updatedUser];
+    await AsyncStorage.setItem(REGISTERED_USERS_KEY, JSON.stringify(nextUsers));
+    await AsyncStorage.setItem(USER_PROFILE_KEY, JSON.stringify(updatedUser));
+    return { ok: true, user: updatedUser };
+  },
+
+  // --- ARKADAŞLIK & İSTEK YÖNETİMİ ---
+  _parseFriendships(docs, uid) {
+    const friends = [];
+    const incomingRequests = [];
+    const outgoingRequests = [];
+
+    docs.forEach((d) => {
+      if (!d || !Array.isArray(d.users) || !d.users.includes(uid)) return;
+      const otherInfo = d.requesterId === uid ? d.recipientInfo : d.requesterInfo;
+      if (d.status === 'accepted') {
+        if (otherInfo) friends.push({ ...otherInfo, friendshipId: d.id });
+      } else if (d.status === 'pending') {
+        if (d.recipientId === uid) {
+          incomingRequests.push({ ...d.requesterInfo, friendshipId: d.id });
+        } else if (d.requesterId === uid) {
+          outgoingRequests.push({ ...d.recipientInfo, friendshipId: d.id });
+        }
+      }
+    });
+
+    return { friends, incomingRequests, outgoingRequests };
+  },
+
+  subscribeToFriendships(uid, onUpdate) {
+    if (!uid) return () => {};
+    if (isFirebaseConfigured && db && auth?.currentUser) {
+      try {
+        const q = query(collection(db, 'friendships'), where('users', 'array-contains', uid));
+        return onSnapshot(
+          q,
+          (snap) => {
+            const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            onUpdate(this._parseFriendships(docs, uid));
+          },
+          (err) => {
+            console.warn('Firestore friendships warning:', err.code || err.message);
+          }
+        );
+      } catch (e) {
+        console.warn('Friendships subscribe error:', e.message);
+      }
+    }
+    return () => {};
+  },
+
+  async sendFriendRequest(currentUser, targetPublicUser) {
+    if (!currentUser?.id || !targetPublicUser?.id) {
+      return { ok: false, error: 'Kullanıcı bilgisi eksik.' };
+    }
+    const pair = [currentUser.id, targetPublicUser.id].sort();
+    const friendshipId = `${pair[0]}_${pair[1]}`;
+
+    const payload = {
+      id: friendshipId,
+      users: pair,
+      requesterId: currentUser.id,
+      recipientId: targetPublicUser.id,
+      requesterInfo: toPublicUser(currentUser),
+      recipientInfo: toPublicUser(targetPublicUser),
+      status: 'pending',
+      updatedAtMs: Date.now(),
+    };
+
+    if (isFirebaseConfigured && db) {
+      try {
+        await setDoc(doc(db, 'friendships', friendshipId), payload);
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error:
+            err.code === 'permission-denied'
+              ? 'Firebase Firestore Rules içine friendships izni eklenmeli.'
+              : err.message || 'İstek gönderilemedi.',
+        };
+      }
+    }
+
+    try {
+      const stored = await AsyncStorage.getItem(FRIENDSHIPS_STORAGE_KEY);
+      const list = stored ? JSON.parse(stored) : [];
+      const next = [...list.filter((x) => x.id !== friendshipId), payload];
+      await AsyncStorage.setItem(FRIENDSHIPS_STORAGE_KEY, JSON.stringify(next));
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: 'İstek kaydedilemedi.' };
+    }
+  },
+
+  async respondFriendRequest(friendshipId, accept) {
+    if (!friendshipId) return { ok: false };
+    if (isFirebaseConfigured && db) {
+      try {
+        if (accept) {
+          await updateDoc(doc(db, 'friendships', friendshipId), {
+            status: 'accepted',
+            updatedAtMs: Date.now(),
+          });
+        } else {
+          await deleteDoc(doc(db, 'friendships', friendshipId));
+        }
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: err.message };
+      }
+    }
+
+    try {
+      const stored = await AsyncStorage.getItem(FRIENDSHIPS_STORAGE_KEY);
+      const list = stored ? JSON.parse(stored) : [];
+      const next = accept
+        ? list.map((x) => (x.id === friendshipId ? { ...x, status: 'accepted' } : x))
+        : list.filter((x) => x.id !== friendshipId);
+      await AsyncStorage.setItem(FRIENDSHIPS_STORAGE_KEY, JSON.stringify(next));
+      return { ok: true };
+    } catch (e) {
+      return { ok: false };
+    }
   },
 
   // Aktif oturumu yükle

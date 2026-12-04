@@ -22,6 +22,7 @@ export default function AuthScreen({ onAuthSuccess }) {
 
   // Form alanları
   const [fullName, setFullName] = useState('');
+  const [regUsername, setRegUsername] = useState(''); // Kayıt olurken benzersiz @kullaniciadi
   const [identifier, setIdentifier] = useState(''); // Giriş yaparken (e-posta veya telefon)
   const [regEmail, setRegEmail] = useState(''); // Kayıt olurken birleşik e-posta
   const [regPhone, setRegPhone] = useState(''); // Kayıt olurken birleşik telefon
@@ -96,6 +97,15 @@ export default function AuthScreen({ onAuthSuccess }) {
       setErrorMsg('Lütfen ad ve soyadını gir.');
       return;
     }
+    const cleanUname = regUsername
+      .trim()
+      .replace(/^@+/, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9._]/g, '');
+    if (cleanUname.length < 3) {
+      setErrorMsg('Lütfen en az 3 karakterli bir kullanıcı adı belirle (örn: dilaratoraman).');
+      return;
+    }
     if (!regEmail.trim().includes('@') || !regEmail.trim().includes('.')) {
       setErrorMsg('Lütfen geçerli bir e-posta adresi gir (örn: ad@mail.com).');
       return;
@@ -114,13 +124,14 @@ export default function AuthScreen({ onAuthSuccess }) {
       return;
     }
 
-    // Aynı mail VEYA telefon zaten kayıtlı mı kontrol et (Ayrı hesap açılmasını engeller!)
+    // Aynı mail, telefon VEYA kullanıcı adı zaten kayıtlı mı kontrol et
     const dup = await storageService.checkAccountExists({
       email: regEmail,
       phone: regPhone,
+      username: regUsername,
     });
     if (dup.exists) {
-      setErrorMsg(dup.reason + ' Aynı kişi ikinci bir hesap açamaz.');
+      setErrorMsg(dup.reason);
       return;
     }
 
@@ -128,6 +139,7 @@ export default function AuthScreen({ onAuthSuccess }) {
     if (isFirebaseConfigured) {
       const res = await storageService.registerUser({
         fullName,
+        username: regUsername,
         email: regEmail,
         phone: regPhone,
         password,
@@ -171,6 +183,7 @@ export default function AuthScreen({ onAuthSuccess }) {
 
     const res = await storageService.registerUser({
       fullName,
+      username: regUsername,
       email: regEmail,
       phone: regPhone,
       password,
@@ -419,6 +432,18 @@ export default function AuthScreen({ onAuthSuccess }) {
                       placeholderTextColor="#998"
                       value={fullName}
                       onChangeText={setFullName}
+                    />
+                  </View>
+
+                  <View style={styles.fieldGroup}>
+                    <Text style={styles.inputLabel}>Kullanıcı Adı *</Text>
+                    <TextInput
+                      style={styles.input}
+                      placeholder="Örn: dilaratoraman"
+                      placeholderTextColor="#998"
+                      autoCapitalize="none"
+                      value={regUsername}
+                      onChangeText={setRegUsername}
                     />
                   </View>
 
