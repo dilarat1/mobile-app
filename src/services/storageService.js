@@ -31,16 +31,27 @@ const USER_PROFILE_KEY = '@timecapsule_active_user_v3';
 const REGISTERED_USERS_KEY = '@timecapsule_users_db_v3';
 const FRIENDSHIPS_STORAGE_KEY = '@timecapsule_friends_v3';
 
-// Kullanıcı adını standartlaştır ("@Dilara Toraman" -> "dilaratoraman")
+// Kullanıcı adını standartlaştır (Türkçe karakterleri korur, boşlukları kaldırır)
 export const normalizeUsername = (username) => {
   if (!username) return '';
   return username
     .trim()
     .replace(/^@+/, '')
-    .toLowerCase()
+    .toLocaleLowerCase('tr-TR')
     .replace(/\s+/g, '')
-    .replace(/[^a-z0-9._]/g, '');
+    .replace(/[^a-z0-9._çğıöşü]/g, '');
 };
+
+// Arama eşleştirmesi için Türkçe karakterleri sadeleştir
+const foldTurkish = (str) =>
+  (str || '')
+    .toLocaleLowerCase('tr-TR')
+    .replace(/ç/g, 'c')
+    .replace(/ğ/g, 'g')
+    .replace(/ı/g, 'i')
+    .replace(/ö/g, 'o')
+    .replace(/ş/g, 's')
+    .replace(/ü/g, 'u');
 
 // Başka kullanıcılara gösterilecek gizlilik korumalı profil (E-posta ve telefon gizlenir)
 export const toPublicUser = (u) => {
@@ -227,8 +238,14 @@ export const storageService = {
     return allUsers
       .filter((u) => u && u.id && u.id !== currentUid)
       .filter((u) => {
-        const unameMatch = normUname && u.username && u.username.toLowerCase().includes(normUname);
-        const nameMatch = u.name && u.name.toLowerCase().includes(normText);
+        const foldedQuery = foldTurkish(normUname || normText);
+        const uNameVal = (u.username || '').toLocaleLowerCase('tr-TR');
+        const fullNameVal = (u.name || '').toLocaleLowerCase('tr-TR');
+        const unameMatch =
+          normUname &&
+          (uNameVal.includes(normUname) || foldTurkish(uNameVal).includes(foldedQuery));
+        const nameMatch =
+          fullNameVal.includes(normText) || foldTurkish(fullNameVal).includes(foldedQuery);
         return unameMatch || nameMatch;
       })
       .map(toPublicUser);
@@ -709,6 +726,37 @@ export const storageService = {
       ? users.map((u) => (u.id === currentUser.id ? updatedUser : u))
       : [...users, updatedUser];
     await AsyncStorage.setItem(REGISTERED_USERS_KEY, JSON.stringify(nextUsers));
+    await AsyncStorage.setItem(USER_PROFILE_KEY, JSON.stringify(updatedUser));
+    return { ok: true, user: updatedUser };
+  },
+
+  // Profil adı ve kısa biyografi güncelle
+  async updateProfileDetails(currentUser, { name, bio }) {
+    if (!currentUser || !currentUser.id) {
+      return { ok: false, error: 'Aktif kullanıcı oturumu bulunamadı.' };
+    }
+    const cleanName = (name || '').trim();
+    if (cleanName.length < 2) {
+      return { ok: false, error: 'Ad soyad en az 2 karakter olmalı.' };
+    }
+    const cleanBio = (bio || '').trim().slice(0, 140);
+    const uid = auth?.currentUser?.uid || currentUser.id;
+    const updatedUser = {
+      ...currentUser,
+      id: uid,
+      name: cleanName,
+      bio: cleanBio,
+      updatedAt: new Date().toISOString(),
+    };
+
+    if (isFirebaseConfigured && db) {
+      try {
+        await setDoc(doc(db, 'users', uid), updatedUser, { merge: true });
+      } catch (err) {
+        return { ok: false, error: 'Profil güncellenemedi: ' + (err.message || '') };
+      }
+    }
+
     await AsyncStorage.setItem(USER_PROFILE_KEY, JSON.stringify(updatedUser));
     return { ok: true, user: updatedUser };
   },

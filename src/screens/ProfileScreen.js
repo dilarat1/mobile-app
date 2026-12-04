@@ -17,9 +17,21 @@ import GinghamHeader from '../components/GinghamHeader';
 export default function ProfileScreen({
   currentUser,
   capsules = [],
+  friendsCount = 0,
+  onSelectCapsule,
+  onNavigateToFriends,
+  onNavigateToCreate,
   onUserUpdated,
   onLogout,
 }) {
+  const [activeTab, setActiveTab] = useState('archive'); // 'archive' | 'settings'
+  const [archiveFilter, setArchiveFilter] = useState('all'); // 'all' | 'locked' | 'unlocked'
+
+  const [isEditingBio, setIsEditingBio] = useState(false);
+  const [nameInput, setNameInput] = useState(currentUser?.name || '');
+  const [bioInput, setBioInput] = useState(currentUser?.bio || '');
+  const [isSavingBio, setIsSavingBio] = useState(false);
+
   const [usernameInput, setUsernameInput] = useState(currentUser?.username || '');
   const [isEditingUsername, setIsEditingUsername] = useState(!currentUser?.username);
   const [isSavingUsername, setIsSavingUsername] = useState(false);
@@ -30,6 +42,11 @@ export default function ProfileScreen({
   const [isEditingPhone, setIsEditingPhone] = useState(!currentUser?.phone);
   const [isSaving, setIsSaving] = useState(false);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
+
+  useEffect(() => {
+    setNameInput(currentUser?.name || '');
+    setBioInput(currentUser?.bio || '');
+  }, [currentUser?.name, currentUser?.bio]);
 
   useEffect(() => {
     setUsernameInput(currentUser?.username || '');
@@ -46,6 +63,32 @@ export default function ProfileScreen({
   );
   const unlockedCount = userCapsules.filter((c) => c.isUnlocked).length;
   const lockedCount = userCapsules.length - unlockedCount;
+
+  const filteredArchive = userCapsules.filter((c) => {
+    if (archiveFilter === 'locked') return !c.isUnlocked;
+    if (archiveFilter === 'unlocked') return c.isUnlocked;
+    return true;
+  });
+
+  const handleSaveProfileDetails = async () => {
+    setFeedback({ type: '', text: '' });
+    setIsSavingBio(true);
+    try {
+      const res = await storageService.updateProfileDetails(currentUser, {
+        name: nameInput,
+        bio: bioInput,
+      });
+      if (!res.ok) {
+        setFeedback({ type: 'error', text: res.error || 'Profil güncellenemedi.' });
+        return;
+      }
+      if (onUserUpdated) onUserUpdated(res.user);
+      setIsEditingBio(false);
+      setFeedback({ type: 'success', text: 'Profil bilgilerin güncellendi.' });
+    } finally {
+      setIsSavingBio(false);
+    }
+  };
 
   const handleSaveUsername = async () => {
     setFeedback({ type: '', text: '' });
@@ -65,7 +108,7 @@ export default function ProfileScreen({
       setIsEditingUsername(false);
       setFeedback({
         type: 'success',
-        text: `Kullanıcı adın @${res.user.username} olarak kaydedildi. Arkadaşların artık seni bu isimle bulabilir.`,
+        text: `Kullanıcı adın @${res.user.username} olarak kaydedildi.`,
       });
     } finally {
       setIsSavingUsername(false);
@@ -83,14 +126,14 @@ export default function ProfileScreen({
     try {
       const res = await storageService.linkPhoneToAccount(currentUser, phoneInput);
       if (!res.ok) {
-        setFeedback({ type: 'error', text: res.error || 'Numara eşlenemedi.' });
+        setFeedback({ type: 'error', text: res.error || 'Numara doğrulanamadı.' });
         return;
       }
       if (onUserUpdated) onUserUpdated(res.user);
       setIsEditingPhone(false);
       setFeedback({
         type: 'success',
-        text: 'Telefon numaran doğrulandı ve hesabına kaydedildi. Artık hem e-postanla hem telefon numaranla giriş yapabilirsin.',
+        text: 'Telefon numaran doğrulandı ve hesabına kaydedildi.',
       });
     } finally {
       setIsSaving(false);
@@ -101,7 +144,7 @@ export default function ProfileScreen({
     <View style={styles.container}>
       <GinghamHeader
         title="Profilim"
-        subtitle="Hesap Bilgilerin ve Kapsül Özeti"
+        subtitle="Kapsül Arşivin & Hesap Ayarların"
       />
 
       <ScrollView
@@ -111,6 +154,24 @@ export default function ProfileScreen({
         {/* Kullanıcı Özet Kartı */}
         <View style={styles.profileCard}>
           <View style={styles.topTape} />
+
+          <TouchableOpacity
+            style={styles.editBioBtn}
+            onPress={() => {
+              setIsEditingBio(!isEditingBio);
+              setFeedback({ type: '', text: '' });
+            }}
+          >
+            <Ionicons
+              name={isEditingBio ? 'close' : 'create-outline'}
+              size={15}
+              color={colors.burgundy}
+            />
+            <Text style={styles.editBioBtnText}>
+              {isEditingBio ? 'Kapat' : 'Düzenle'}
+            </Text>
+          </TouchableOpacity>
+
           <Image
             source={{
               uri:
@@ -122,199 +183,419 @@ export default function ProfileScreen({
             style={styles.avatar}
           />
           <Text style={styles.userName}>{currentUser?.name || 'Kullanıcı'}</Text>
-          <Text style={[styles.userEmail, { fontWeight: '700', color: colors.burgundy }]}>
+          <Text style={styles.userHandle}>
             {currentUser?.username ? `@${currentUser.username}` : '@kullaniciadi_belirlenmedi'}
           </Text>
-          <Text style={styles.userEmail}>{currentUser?.email || ''}</Text>
-
-          <View style={styles.statsRow}>
-            <View style={styles.statBox}>
-              <Text style={styles.statValue}>{userCapsules.length}</Text>
-              <Text style={styles.statLabel}>Toplam Kapsül</Text>
-            </View>
-            <View style={styles.statDivider} />
-            <View style={styles.statBox}>
-              <Text style={styles.statValue}>{lockedCount}</Text>
-              <Text style={styles.statLabel}>Mühürlü</Text>
-            </View>
-            <View style={styles.statDivider} />
-            <View style={styles.statBox}>
-              <Text style={styles.statValue}>{unlockedCount}</Text>
-              <Text style={styles.statLabel}>Açılmış</Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Hesap Doğrulama Kartı (E-posta & Telefon Numarası) */}
-        <View style={styles.sectionCard}>
-          <View style={styles.sectionHeader}>
-            <Ionicons name="shield-checkmark-outline" size={18} color={colors.burgundy} />
-            <Text style={styles.sectionTitle}>Hesap Doğrulama (Mail & Telefon)</Text>
-          </View>
-          <Text style={styles.sectionSub}>
-            Arkadaşların seni yalnızca kullanıcı adınla görür; e-posta ve telefon numaran gizli kalır.
+          <Text style={styles.userBio}>
+            {currentUser?.bio
+              ? currentUser.bio
+              : 'Zaman kapsülleriyle anılarını mühürleyen TimeCapsule üyesi'}
           </Text>
 
-          {/* Kullanıcı Adı satırı */}
-          <View style={styles.infoRow}>
-            <View style={styles.infoLeft}>
-              <Ionicons name="at-outline" size={16} color={colors.burgundy} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.infoLabel}>Kullanıcı Adı</Text>
-                <Text style={styles.infoValue}>
-                  {currentUser?.username ? `@${currentUser.username}` : 'Henüz belirlenmedi'}
-                </Text>
-              </View>
-            </View>
-            <TouchableOpacity
-              style={styles.changeBtn}
-              onPress={() => {
-                setIsEditingUsername(!isEditingUsername);
-                setFeedback({ type: '', text: '' });
-              }}
-            >
-              <Text style={styles.changeBtnText}>
-                {isEditingUsername ? 'Vazgeç' : currentUser?.username ? 'Güncelle' : 'Belirle'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {isEditingUsername && (
-            <View style={[styles.phoneForm, { marginBottom: 10 }]}>
-              <Text style={styles.inputLabel}>Kullanıcı Adın (@ olmadan)</Text>
+          {/* Ad Soyad & Bio Düzenleme Formu */}
+          {isEditingBio && (
+            <View style={styles.bioEditBox}>
+              <Text style={styles.inputLabel}>Ad Soyad</Text>
               <TextInput
                 style={styles.textInput}
-                placeholder="Örn: dilaratoraman"
+                placeholder="Ad Soyad"
                 placeholderTextColor="#998"
-                autoCapitalize="none"
-                value={usernameInput}
-                onChangeText={setUsernameInput}
+                value={nameInput}
+                onChangeText={setNameInput}
+              />
+              <Text style={styles.inputLabel}>Kısa Biyografi</Text>
+              <TextInput
+                style={[styles.textInput, { minHeight: 54, textAlignVertical: 'top' }]}
+                placeholder="Kendinden veya anılarından kısaca bahset..."
+                placeholderTextColor="#998"
+                multiline
+                maxLength={140}
+                value={bioInput}
+                onChangeText={setBioInput}
               />
               <TouchableOpacity
                 style={styles.savePhoneBtn}
-                onPress={handleSaveUsername}
-                disabled={isSavingUsername}
-                activeOpacity={0.85}
+                onPress={handleSaveProfileDetails}
+                disabled={isSavingBio}
               >
-                {isSavingUsername ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
+                {isSavingBio ? (
+                  <ActivityIndicator size="small" color="#FFF" />
                 ) : (
-                  <>
-                    <Ionicons name="at-outline" size={16} color="#FFFFFF" />
-                    <Text style={styles.savePhoneBtnText}>Kullanıcı Adını Kaydet</Text>
-                  </>
+                  <Text style={styles.savePhoneBtnText}>Profili Kaydet</Text>
                 )}
               </TouchableOpacity>
             </View>
           )}
 
-          {/* E-posta satırı */}
-          <View style={styles.infoRow}>
-            <View style={styles.infoLeft}>
-              <Ionicons name="mail-outline" size={16} color={colors.burgundy} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.infoLabel}>E-posta Adresi</Text>
-                <Text style={styles.infoValue}>{currentUser?.email || 'Kayıtlı değil'}</Text>
-              </View>
-            </View>
-            <View style={styles.badgeSuccess}>
-              <Ionicons name="checkmark-circle" size={13} color="#215C32" />
-              <Text style={styles.badgeSuccessText}>Doğrulandı</Text>
-            </View>
+          {/* İstatistik Satırı */}
+          <View style={styles.statsRow}>
+            <TouchableOpacity
+              style={styles.statBox}
+              onPress={() => {
+                setActiveTab('archive');
+                setArchiveFilter('all');
+              }}
+            >
+              <Text style={styles.statValue}>{userCapsules.length}</Text>
+              <Text style={styles.statLabel}>Kapsül</Text>
+            </TouchableOpacity>
+            <View style={styles.statDivider} />
+            <TouchableOpacity
+              style={styles.statBox}
+              onPress={() => {
+                setActiveTab('archive');
+                setArchiveFilter('locked');
+              }}
+            >
+              <Text style={styles.statValue}>{lockedCount}</Text>
+              <Text style={styles.statLabel}>Mühürlü</Text>
+            </TouchableOpacity>
+            <View style={styles.statDivider} />
+            <TouchableOpacity
+              style={styles.statBox}
+              onPress={() => {
+                setActiveTab('archive');
+                setArchiveFilter('unlocked');
+              }}
+            >
+              <Text style={styles.statValue}>{unlockedCount}</Text>
+              <Text style={styles.statLabel}>Açılmış</Text>
+            </TouchableOpacity>
+            <View style={styles.statDivider} />
+            <TouchableOpacity
+              style={styles.statBox}
+              onPress={() => onNavigateToFriends && onNavigateToFriends()}
+            >
+              <Text style={styles.statValue}>{friendsCount}</Text>
+              <Text style={styles.statLabel}>Arkadaş</Text>
+            </TouchableOpacity>
           </View>
+        </View>
 
-          {/* Telefon satırı */}
-          <View style={[styles.infoRow, { borderBottomWidth: 0, paddingBottom: 0 }]}>
-            <View style={styles.infoLeft}>
-              <Ionicons name="call-outline" size={16} color={colors.burgundy} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.infoLabel}>Telefon Numarası</Text>
-                <Text style={styles.infoValue}>
-                  {currentUser?.phoneDisplay || currentUser?.phone || 'Henüz doğrulanmadı'}
-                </Text>
-              </View>
+        {feedback.text ? (
+          <View
+            style={[
+              styles.feedbackBox,
+              feedback.type === 'success' ? styles.feedbackSuccess : styles.feedbackError,
+              { marginBottom: 12 },
+            ]}
+          >
+            <Ionicons
+              name={feedback.type === 'success' ? 'checkmark-circle' : 'alert-circle'}
+              size={15}
+              color={feedback.type === 'success' ? '#215C32' : colors.burgundy}
+            />
+            <Text
+              style={[
+                styles.feedbackText,
+                { color: feedback.type === 'success' ? '#215C32' : colors.burgundyDark },
+              ]}
+            >
+              {feedback.text}
+            </Text>
+          </View>
+        ) : null}
+
+        {/* Profil İçi Sekme Geçişi: Kapsül Arşivim / Hesap Ayarları */}
+        <View style={styles.segmentRow}>
+          <TouchableOpacity
+            style={[
+              styles.segmentBtn,
+              activeTab === 'archive' && styles.segmentBtnActive,
+            ]}
+            onPress={() => setActiveTab('archive')}
+          >
+            <Ionicons
+              name="images-outline"
+              size={15}
+              color={activeTab === 'archive' ? '#FFF' : colors.burgundyDark}
+            />
+            <Text
+              style={[
+                styles.segmentText,
+                activeTab === 'archive' && styles.segmentTextActive,
+              ]}
+            >
+              Kapsül Arşivim ({userCapsules.length})
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.segmentBtn,
+              activeTab === 'settings' && styles.segmentBtnActive,
+            ]}
+            onPress={() => setActiveTab('settings')}
+          >
+            <Ionicons
+              name="settings-outline"
+              size={15}
+              color={activeTab === 'settings' ? '#FFF' : colors.burgundyDark}
+            />
+            <Text
+              style={[
+                styles.segmentText,
+                activeTab === 'settings' && styles.segmentTextActive,
+              ]}
+            >
+              Hesap Ayarları
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* SEKME 1: KAPSÜL ARŞİVİ */}
+        {activeTab === 'archive' && (
+          <View>
+            <View style={styles.filterPillsRow}>
+              {[
+                { id: 'all', label: `Tümü (${userCapsules.length})` },
+                { id: 'locked', label: `Mühürlü (${lockedCount})` },
+                { id: 'unlocked', label: `Açılmış (${unlockedCount})` },
+              ].map((f) => (
+                <TouchableOpacity
+                  key={f.id}
+                  style={[
+                    styles.filterPill,
+                    archiveFilter === f.id && styles.filterPillActive,
+                  ]}
+                  onPress={() => setArchiveFilter(f.id)}
+                >
+                  <Text
+                    style={[
+                      styles.filterPillText,
+                      archiveFilter === f.id && styles.filterPillTextActive,
+                    ]}
+                  >
+                    {f.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
             </View>
-            {currentUser?.phone ? (
-              <TouchableOpacity
-                style={styles.changeBtn}
-                onPress={() => {
-                  setIsEditingPhone(!isEditingPhone);
-                  setFeedback({ type: '', text: '' });
-                }}
-              >
-                <Text style={styles.changeBtnText}>
-                  {isEditingPhone ? 'Vazgeç' : 'Güncelle'}
+
+            {filteredArchive.length === 0 ? (
+              <View style={styles.emptyArchiveCard}>
+                <Ionicons name="albums-outline" size={32} color={colors.burgundy} />
+                <Text style={styles.emptyTitle}>Bu Kategoride Kapsül Yok</Text>
+                <Text style={styles.emptySub}>
+                  Oluştur sekmesinden fotoğraf, ses ve notlarla yeni bir zaman kapsülü mühürleyebilirsin.
                 </Text>
-              </TouchableOpacity>
+                {onNavigateToCreate && (
+                  <TouchableOpacity
+                    style={styles.emptyCtaBtn}
+                    onPress={onNavigateToCreate}
+                  >
+                    <Ionicons name="add-circle-outline" size={16} color="#FFF" />
+                    <Text style={styles.emptyCtaText}>Yeni Kapsül Oluştur</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
             ) : (
-              <View style={styles.badgeWarn}>
-                <Ionicons name="alert-circle" size={13} color={colors.burgundy} />
-                <Text style={styles.badgeWarnText}>Doğrulanmadı</Text>
+              <View style={styles.archiveGrid}>
+                {filteredArchive.map((cap) => (
+                  <TouchableOpacity
+                    key={cap.id}
+                    style={styles.archiveCard}
+                    onPress={() => onSelectCapsule && onSelectCapsule(cap)}
+                    activeOpacity={0.85}
+                  >
+                    <Image
+                      source={{ uri: cap.previewCover }}
+                      style={styles.archiveCover}
+                      blurRadius={cap.isUnlocked ? 0 : 8}
+                    />
+                    <View style={styles.archiveBadgeRow}>
+                      <View
+                        style={[
+                          styles.archiveStatusBadge,
+                          cap.isUnlocked ? styles.badgeSuccess : styles.badgeWarn,
+                        ]}
+                      >
+                        <Ionicons
+                          name={cap.isUnlocked ? 'lock-open' : 'lock-closed'}
+                          size={10}
+                          color={cap.isUnlocked ? '#215C32' : colors.burgundy}
+                        />
+                        <Text
+                          style={[
+                            styles.archiveStatusText,
+                            { color: cap.isUnlocked ? '#215C32' : colors.burgundy },
+                          ]}
+                        >
+                          {cap.isUnlocked ? 'Açık' : 'Mühürlü'}
+                        </Text>
+                      </View>
+                      {cap.visibility === 'inbox' && (
+                        <View style={styles.privateTag}>
+                          <Ionicons name="mail" size={10} color="#FFF" />
+                        </View>
+                      )}
+                    </View>
+                    <View style={styles.archiveBody}>
+                      <Text style={styles.archiveTitle} numberOfLines={1}>
+                        {cap.title}
+                      </Text>
+                      <Text style={styles.archiveDate} numberOfLines={1}>
+                        {cap.createdAt}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                ))}
               </View>
             )}
           </View>
+        )}
 
-          {/* Telefon Doğrulama Formu */}
-          {isEditingPhone && (
-            <View style={styles.phoneForm}>
-              <Text style={styles.inputLabel}>Telefon Numaran</Text>
-              <TextInput
-                style={styles.textInput}
-                placeholder="Örn: 0532 123 45 67"
-                placeholderTextColor="#998"
-                keyboardType="phone-pad"
-                value={phoneInput}
-                onChangeText={setPhoneInput}
-              />
-              <TouchableOpacity
-                style={styles.savePhoneBtn}
-                onPress={handleLinkPhone}
-                disabled={isSaving}
-                activeOpacity={0.85}
-              >
-                {isSaving ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <>
-                    <Ionicons name="shield-checkmark-outline" size={16} color="#FFFFFF" />
-                    <Text style={styles.savePhoneBtnText}>
-                      {currentUser?.phone ? 'Numarayı Güncelle' : 'Telefon Numarasını Doğrula'}
-                    </Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            </View>
-          )}
-
-          {feedback.text ? (
-            <View
-              style={[
-                styles.feedbackBox,
-                feedback.type === 'success' ? styles.feedbackSuccess : styles.feedbackError,
-              ]}
-            >
-              <Ionicons
-                name={feedback.type === 'success' ? 'checkmark-circle' : 'alert-circle'}
-                size={15}
-                color={feedback.type === 'success' ? '#215C32' : colors.burgundy}
-              />
-              <Text
-                style={[
-                  styles.feedbackText,
-                  { color: feedback.type === 'success' ? '#215C32' : colors.burgundyDark },
-                ]}
-              >
-                {feedback.text}
+        {/* SEKME 2: HESAP DOĞRULAMA & AYARLAR */}
+        {activeTab === 'settings' && (
+          <>
+            <View style={styles.sectionCard}>
+              <View style={styles.sectionHeader}>
+                <Ionicons name="shield-checkmark-outline" size={18} color={colors.burgundy} />
+                <Text style={styles.sectionTitle}>Hesap Doğrulama (Kullanıcı Adı & İletişim)</Text>
+              </View>
+              <Text style={styles.sectionSub}>
+                Arkadaşların seni yalnızca kullanıcı adınla görür; e-posta ve telefon numaran gizli kalır.
               </Text>
-            </View>
-          ) : null}
-        </View>
 
-        {/* Çıkış Yap Butonu */}
-        <TouchableOpacity style={styles.logoutBtn} onPress={onLogout} activeOpacity={0.85}>
-          <Ionicons name="log-out-outline" size={17} color={colors.burgundyDark} />
-          <Text style={styles.logoutBtnText}>Oturumu Kapat</Text>
-        </TouchableOpacity>
+              {/* Kullanıcı Adı satırı */}
+              <View style={styles.infoRow}>
+                <View style={styles.infoLeft}>
+                  <Ionicons name="at-outline" size={16} color={colors.burgundy} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.infoLabel}>Kullanıcı Adı</Text>
+                    <Text style={styles.infoValue}>
+                      {currentUser?.username ? `@${currentUser.username}` : 'Henüz belirlenmedi'}
+                    </Text>
+                  </View>
+                </View>
+                <TouchableOpacity
+                  style={styles.changeBtn}
+                  onPress={() => {
+                    setIsEditingUsername(!isEditingUsername);
+                    setFeedback({ type: '', text: '' });
+                  }}
+                >
+                  <Text style={styles.changeBtnText}>
+                    {isEditingUsername ? 'Vazgeç' : currentUser?.username ? 'Güncelle' : 'Belirle'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {isEditingUsername && (
+                <View style={[styles.phoneForm, { marginBottom: 10 }]}>
+                  <Text style={styles.inputLabel}>Kullanıcı Adın (@ olmadan)</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    placeholder="Örn: ayşetoretto"
+                    placeholderTextColor="#998"
+                    autoCapitalize="none"
+                    value={usernameInput}
+                    onChangeText={setUsernameInput}
+                  />
+                  <TouchableOpacity
+                    style={styles.savePhoneBtn}
+                    onPress={handleSaveUsername}
+                    disabled={isSavingUsername}
+                    activeOpacity={0.85}
+                  >
+                    {isSavingUsername ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <>
+                        <Ionicons name="at-outline" size={16} color="#FFFFFF" />
+                        <Text style={styles.savePhoneBtnText}>Kullanıcı Adını Kaydet</Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              {/* E-posta satırı */}
+              <View style={styles.infoRow}>
+                <View style={styles.infoLeft}>
+                  <Ionicons name="mail-outline" size={16} color={colors.burgundy} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.infoLabel}>E-posta Adresi</Text>
+                    <Text style={styles.infoValue}>{currentUser?.email || 'Kayıtlı değil'}</Text>
+                  </View>
+                </View>
+                <View style={styles.badgeSuccess}>
+                  <Ionicons name="checkmark-circle" size={13} color="#215C32" />
+                  <Text style={styles.badgeSuccessText}>Doğrulandı</Text>
+                </View>
+              </View>
+
+              {/* Telefon satırı */}
+              <View style={[styles.infoRow, { borderBottomWidth: 0, paddingBottom: 0 }]}>
+                <View style={styles.infoLeft}>
+                  <Ionicons name="call-outline" size={16} color={colors.burgundy} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.infoLabel}>Telefon Numarası</Text>
+                    <Text style={styles.infoValue}>
+                      {currentUser?.phoneDisplay || currentUser?.phone || 'Henüz doğrulanmadı'}
+                    </Text>
+                  </View>
+                </View>
+                {currentUser?.phone ? (
+                  <TouchableOpacity
+                    style={styles.changeBtn}
+                    onPress={() => {
+                      setIsEditingPhone(!isEditingPhone);
+                      setFeedback({ type: '', text: '' });
+                    }}
+                  >
+                    <Text style={styles.changeBtnText}>
+                      {isEditingPhone ? 'Vazgeç' : 'Güncelle'}
+                    </Text>
+                  </TouchableOpacity>
+                ) : (
+                  <View style={styles.badgeWarn}>
+                    <Ionicons name="alert-circle" size={13} color={colors.burgundy} />
+                    <Text style={styles.badgeWarnText}>Doğrulanmadı</Text>
+                  </View>
+                )}
+              </View>
+
+              {/* Telefon Doğrulama Formu */}
+              {isEditingPhone && (
+                <View style={styles.phoneForm}>
+                  <Text style={styles.inputLabel}>Telefon Numaran</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    placeholder="Örn: 0532 123 45 67"
+                    placeholderTextColor="#998"
+                    keyboardType="phone-pad"
+                    value={phoneInput}
+                    onChangeText={setPhoneInput}
+                  />
+                  <TouchableOpacity
+                    style={styles.savePhoneBtn}
+                    onPress={handleLinkPhone}
+                    disabled={isSaving}
+                    activeOpacity={0.85}
+                  >
+                    {isSaving ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <>
+                        <Ionicons name="shield-checkmark-outline" size={16} color="#FFFFFF" />
+                        <Text style={styles.savePhoneBtnText}>
+                          {currentUser?.phone ? 'Numarayı Güncelle' : 'Telefon Numarasını Doğrula'}
+                        </Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+
+            {/* Çıkış Yap Butonu */}
+            <TouchableOpacity style={styles.logoutBtn} onPress={onLogout} activeOpacity={0.85}>
+              <Ionicons name="log-out-outline" size={17} color={colors.burgundyDark} />
+              <Text style={styles.logoutBtnText}>Oturumu Kapat</Text>
+            </TouchableOpacity>
+          </>
+        )}
       </ScrollView>
     </View>
   );
@@ -337,7 +618,7 @@ const styles = StyleSheet.create({
     padding: 18,
     alignItems: 'center',
     position: 'relative',
-    marginBottom: 14,
+    marginBottom: 12,
   },
   topTape: {
     position: 'absolute',
@@ -349,24 +630,59 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(0,0,0,0.06)',
   },
+  editBioBtn: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.parchment,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 10,
+  },
+  editBioBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.burgundy,
+  },
   avatar: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
+    width: 72,
+    height: 72,
+    borderRadius: 36,
     borderWidth: 2,
     borderColor: colors.burgundy,
     marginTop: 6,
-    marginBottom: 10,
+    marginBottom: 8,
   },
   userName: {
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: '800',
     color: colors.burgundyDark,
   },
-  userEmail: {
-    fontSize: 12,
-    color: colors.textSecondary,
+  userHandle: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: colors.burgundy,
     marginTop: 2,
+  },
+  userBio: {
+    fontSize: 11.5,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    marginTop: 6,
+    paddingHorizontal: 10,
+    lineHeight: 16,
+  },
+  bioEditBox: {
+    width: '100%',
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#EFE7DA',
   },
   statsRow: {
     flexDirection: 'row',
@@ -396,6 +712,156 @@ const styles = StyleSheet.create({
     width: 1,
     height: 26,
     backgroundColor: '#E5DBC9',
+  },
+  segmentRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 12,
+  },
+  segmentBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: colors.cardBg,
+    borderWidth: 1.5,
+    borderColor: colors.cardBorder,
+  },
+  segmentBtnActive: {
+    backgroundColor: colors.burgundy,
+    borderColor: colors.burgundyDark,
+  },
+  segmentText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: colors.burgundyDark,
+  },
+  segmentTextActive: {
+    color: '#FFFFFF',
+  },
+  filterPillsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 12,
+  },
+  filterPill: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 12,
+    backgroundColor: colors.parchment,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+  },
+  filterPillActive: {
+    backgroundColor: colors.burgundyDark,
+    borderColor: colors.burgundyDark,
+  },
+  filterPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.textSecondary,
+  },
+  filterPillTextActive: {
+    color: '#FFFFFF',
+  },
+  archiveGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  archiveCard: {
+    width: '48%',
+    backgroundColor: colors.cardBg,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: colors.cardBorder,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  archiveCover: {
+    width: '100%',
+    height: 115,
+    backgroundColor: '#EAD9C0',
+  },
+  archiveBadgeRow: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    right: 8,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  archiveStatusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  archiveStatusText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+  },
+  privateTag: {
+    backgroundColor: colors.burgundy,
+    padding: 4,
+    borderRadius: 8,
+  },
+  archiveBody: {
+    padding: 9,
+  },
+  archiveTitle: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: colors.burgundyDark,
+  },
+  archiveDate: {
+    fontSize: 10,
+    color: colors.textMuted,
+    marginTop: 2,
+  },
+  emptyArchiveCard: {
+    backgroundColor: colors.cardBg,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: colors.cardBorder,
+    padding: 26,
+    alignItems: 'center',
+  },
+  emptyTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: colors.burgundyDark,
+    marginTop: 8,
+    marginBottom: 4,
+  },
+  emptySub: {
+    fontSize: 11.5,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    lineHeight: 16,
+    marginBottom: 12,
+  },
+  emptyCtaBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.burgundy,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 12,
+  },
+  emptyCtaText: {
+    color: '#FFF',
+    fontSize: 12,
+    fontWeight: '700',
   },
   sectionCard: {
     backgroundColor: colors.cardBg,
@@ -536,7 +1002,6 @@ const styles = StyleSheet.create({
     gap: 6,
     borderRadius: 10,
     padding: 10,
-    marginTop: 10,
     borderWidth: 1,
   },
   feedbackSuccess: {

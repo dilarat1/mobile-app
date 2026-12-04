@@ -358,6 +358,10 @@ function MainApp() {
           <ProfileScreen
             currentUser={currentUser}
             capsules={capsulesList}
+            friendsCount={friendshipsState.friends.length}
+            onSelectCapsule={(cap) => setSelectedCapsule(cap)}
+            onNavigateToFriends={() => setCurrentTab('friends')}
+            onNavigateToCreate={() => setCurrentTab('create')}
             onUserUpdated={(updatedUser) => setCurrentUser(updatedUser)}
             onLogout={handleLogout}
           />
