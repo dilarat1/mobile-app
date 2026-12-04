@@ -15,6 +15,67 @@ import CassettePlayer from './CassettePlayer';
 import PostItNote from './PostItNote';
 import VideoMemoryCard from './VideoMemoryCard';
 
+// Kapsülün başlığına, notlarına ve içeriklerine göre görsel panonun estetik temasını belirler
+function getBoardVibe(title = '', description = '', items = []) {
+  const text = `${title} ${description} ${items
+    .map((m) => m.caption || m.content || m.title || '')
+    .join(' ')}`.toLocaleLowerCase('tr-TR');
+
+  if (/(aşk|kalp|sevgili|yıldönümü|romantik|seni|love|biz)/.test(text)) {
+    return {
+      label: 'Romantik Anı Panosu',
+      boardBg: '#FDF4F5',
+      boardBorder: '#E4BDC4',
+      accent: '#9E2A3B',
+      tapeA: '#EAB8C0',
+      tapeB: '#E2CA9E',
+      stickerIcon: 'heart',
+    };
+  }
+  if (/(deniz|sahil|yaz|tatil|üsküdar|boğaz|güneş|gün batımı|plaj)/.test(text)) {
+    return {
+      label: 'Sahil & Esinti Panosu',
+      boardBg: '#F4F8F8',
+      boardBorder: '#BFD4D6',
+      accent: '#3B6E75',
+      tapeA: '#B8D4D8',
+      tapeB: '#E2CA9E',
+      stickerIcon: 'sunny-outline',
+    };
+  }
+  if (items.some((m) => m.type === 'cassette') && items.every((m) => m.type !== 'polaroid')) {
+    return {
+      label: 'Retro Plak & Kaset Panosu',
+      boardBg: '#FAF5EC',
+      boardBorder: '#D8C29D',
+      accent: '#731C28',
+      tapeA: '#E2CA9E',
+      tapeB: '#C7D3BF',
+      stickerIcon: 'musical-notes',
+    };
+  }
+  if (/(doğum|parti|mezuniyet|kutlama|arkadaş|ekip|gezi|kamp)/.test(text)) {
+    return {
+      label: 'Kutlama & Dostluk Panosu',
+      boardBg: '#FDF9EE',
+      boardBorder: '#DFC9A6',
+      accent: '#8A3B46',
+      tapeA: '#E7C8D2',
+      tapeB: '#C7D3BF',
+      stickerIcon: 'sparkles',
+    };
+  }
+  return {
+    label: 'Vintage Anı Panosu',
+    boardBg: '#FAF4EA',
+    boardBorder: '#DFCBB2',
+    accent: colors.burgundy,
+    tapeA: '#E2CA9E',
+    tapeB: '#E7C8D2',
+    stickerIcon: 'sparkles',
+  };
+}
+
 export default function VisionBoardGrid({
   memories = [],
   fallbackAuthor,
@@ -37,9 +98,9 @@ export default function VisionBoardGrid({
           },
         ];
 
+  const vibe = getBoardVibe(fallbackTitle, fallbackDescription, items);
   const isThreeCol = items.length >= 5;
-  const tileWidth = items.length === 1 ? '100%' : isThreeCol ? '31.5%' : '48%';
-  const photoHeight = isThreeCol ? 64 : items.length === 1 ? 140 : 88;
+  const tilts = ['-2.2deg', '1.8deg', '-1.4deg', '2.4deg', '-1.8deg', '1.2deg'];
 
   const renderZoomModal = () => {
     if (!zoomedItem) return null;
@@ -53,9 +114,12 @@ export default function VisionBoardGrid({
         />
         <View style={styles.zoomCard}>
           <View style={styles.zoomTopRow}>
-            <Text style={styles.zoomAuthorText}>
-              Ekleyen: {zoomedItem.author || fallbackAuthor || 'Kullanıcı'}
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+              <Ionicons name={vibe.stickerIcon} size={14} color={colors.burgundy} />
+              <Text style={styles.zoomAuthorText}>
+                Ekleyen: {zoomedItem.author || fallbackAuthor || 'Kullanıcı'}
+              </Text>
+            </View>
             <TouchableOpacity
               style={styles.zoomCloseBtn}
               onPress={() => setZoomedItem(null)}
@@ -72,7 +136,7 @@ export default function VisionBoardGrid({
                 date={zoomedItem.date}
                 author={zoomedItem.author || fallbackAuthor}
                 rotation="0deg"
-                tapeColor={zoomedItem.tapeColor}
+                tapeColor={zoomedItem.tapeColor || vibe.tapeA}
               />
             )}
             {zoomedItem.type === 'cassette' && (
@@ -101,7 +165,7 @@ export default function VisionBoardGrid({
                 caption={zoomedItem.caption}
                 date={zoomedItem.date}
                 author={zoomedItem.author || fallbackAuthor}
-                tapeColor={zoomedItem.tapeColor}
+                tapeColor={zoomedItem.tapeColor || vibe.tapeB}
               />
             )}
           </View>
@@ -130,11 +194,46 @@ export default function VisionBoardGrid({
   };
 
   return (
-    <View style={styles.boardWrap}>
+    <View
+      style={[
+        styles.boardCanvas,
+        { backgroundColor: vibe.boardBg, borderColor: vibe.boardBorder },
+      ]}
+    >
+      {/* Üst Köşelerde Dekoratif Çapraz Washi Bantlar */}
+      <View
+        style={[
+          styles.cornerTapeLeft,
+          { backgroundColor: vibe.tapeA },
+        ]}
+      />
+      <View
+        style={[
+          styles.cornerTapeRight,
+          { backgroundColor: vibe.tapeB },
+        ]}
+      />
+
+      {/* Pano Vibe Etiketi + Köşe Süsleri */}
+      <View style={styles.vibeHeaderRow}>
+        <Ionicons name="sparkles" size={12} color={colors.goldStar} />
+        <View style={[styles.vibePill, { borderColor: vibe.boardBorder }]}>
+          <Ionicons name={vibe.stickerIcon} size={11} color={vibe.accent} />
+          <Text style={[styles.vibePillText, { color: vibe.accent }]}>
+            {vibe.label}
+          </Text>
+        </View>
+        <Ionicons name="sparkles" size={12} color={colors.goldStar} />
+      </View>
+
+      {/* Asimetrik Scrapbook Kolaj Alanı */}
       <View style={styles.boardGrid}>
         {items.map((mem, idx) => {
-          const tilt = idx % 2 === 0 ? '-1deg' : '1deg';
+          const tilt = tilts[idx % tilts.length];
           const authorName = (mem.author || fallbackAuthor || '').split(' ')[0];
+          const isHero = items.length === 1 || (items.length === 3 && idx === 0);
+          const tileWidth = isHero ? '100%' : isThreeCol ? '31.2%' : '47.8%';
+          const photoHeight = isHero ? 142 : isThreeCol ? 68 : 96;
 
           if (mem.type === 'polaroid') {
             return (
@@ -145,26 +244,31 @@ export default function VisionBoardGrid({
                   { width: tileWidth, transform: [{ rotate: tilt }] },
                 ]}
                 onPress={() => setZoomedItem(mem)}
-                activeOpacity={0.85}
+                activeOpacity={0.86}
               >
                 <View
                   style={[
                     styles.miniTape,
-                    { backgroundColor: mem.tapeColor || colors.washiKraft },
+                    { backgroundColor: mem.tapeColor || (idx % 2 === 0 ? vibe.tapeA : vibe.tapeB) },
                   ]}
                 />
-                <Image
-                  source={{ uri: mem.image }}
-                  style={[styles.miniPhoto, { height: photoHeight }]}
-                  resizeMode="cover"
-                />
+                <View style={styles.photoFrameInner}>
+                  <Image
+                    source={{ uri: mem.image }}
+                    style={[styles.miniPhoto, { height: photoHeight }]}
+                    resizeMode="cover"
+                  />
+                  <Text style={styles.cornerGoldSparkle}>✦</Text>
+                </View>
                 <Text style={styles.miniCaption} numberOfLines={1}>
-                  {mem.caption || 'Fotoğraf'}
+                  {mem.caption || 'Anı Karesi'}
                 </Text>
                 {authorName ? (
-                  <Text style={styles.miniAuthor} numberOfLines={1}>
-                    {authorName}
-                  </Text>
+                  <View style={[styles.authorChip, { backgroundColor: vibe.boardBg }]}>
+                    <Text style={[styles.miniAuthor, { color: vibe.accent }]} numberOfLines={1}>
+                      {authorName}
+                    </Text>
+                  </View>
                 ) : null}
               </TouchableOpacity>
             );
@@ -178,25 +282,39 @@ export default function VisionBoardGrid({
                   styles.postitTile,
                   {
                     width: tileWidth,
-                    backgroundColor: mem.color || '#FFF6D1',
+                    backgroundColor: mem.color || '#FFF7D6',
                     transform: [{ rotate: tilt }],
                   },
                 ]}
                 onPress={() => setZoomedItem(mem)}
-                activeOpacity={0.85}
+                activeOpacity={0.86}
               >
+                {/* Raptiye */}
                 <View
                   style={[
                     styles.miniPin,
                     { backgroundColor: mem.pinColor || colors.pinRed },
                   ]}
-                />
+                >
+                  <View style={styles.miniPinShine} />
+                </View>
+
+                {/* Defter Çizgisi Efekti */}
+                <View style={styles.ruledLinesOverlay} pointerEvents="none">
+                  <View style={styles.ruledLine} />
+                  <View style={styles.ruledLine} />
+                  <View style={styles.ruledLine} />
+                </View>
+
                 <Text style={styles.miniPostitText} numberOfLines={isThreeCol ? 3 : 4}>
-                  "{mem.content}"
+                  “{mem.content}”
                 </Text>
-                <Text style={styles.miniAuthor} numberOfLines={1}>
-                  — {authorName || 'Not'}
-                </Text>
+                <View style={styles.postitBottomRow}>
+                  <Ionicons name="heart" size={9} color={vibe.accent} />
+                  <Text style={[styles.miniAuthor, { color: vibe.accent }]} numberOfLines={1}>
+                    {authorName || 'Not'}
+                  </Text>
+                </View>
               </TouchableOpacity>
             );
           }
@@ -210,21 +328,29 @@ export default function VisionBoardGrid({
                   { width: tileWidth, transform: [{ rotate: tilt }] },
                 ]}
                 onPress={() => setZoomedItem(mem)}
-                activeOpacity={0.85}
+                activeOpacity={0.86}
               >
                 <View style={styles.miniCassetteTop}>
-                  <Ionicons name="musical-notes" size={14} color={colors.burgundy} />
+                  <Ionicons name="musical-notes" size={12} color={colors.burgundy} />
                   <Text style={styles.miniCassetteTag} numberOfLines={1}>
                     {mem.platform === 'spotify'
                       ? 'SPOTIFY'
                       : mem.platform === 'ytmusic'
                       ? 'YT MUSIC'
-                      : 'SES'}
+                      : 'KASET'}
                   </Text>
                 </View>
-                <Text style={styles.miniCassetteTitle} numberOfLines={2}>
+
+                <View style={styles.miniCassetteWindow}>
+                  <View style={styles.miniSpool} />
+                  <View style={styles.miniTapeStrip} />
+                  <View style={styles.miniSpool} />
+                </View>
+
+                <Text style={styles.miniCassetteTitle} numberOfLines={1}>
                   {mem.title || 'Ses Kaydı'}
                 </Text>
+
                 <View style={styles.miniCassetteFooter}>
                   <Text style={styles.miniCassettePlay}>▶ Dinle</Text>
                   {authorName ? (
@@ -246,16 +372,22 @@ export default function VisionBoardGrid({
                   { width: tileWidth, transform: [{ rotate: tilt }] },
                 ]}
                 onPress={() => setZoomedItem(mem)}
-                activeOpacity={0.85}
+                activeOpacity={0.86}
               >
-                <View style={styles.miniVideoBox}>
+                <View
+                  style={[
+                    styles.miniTape,
+                    { backgroundColor: mem.tapeColor || vibe.tapeB },
+                  ]}
+                />
+                <View style={[styles.miniVideoBox, { height: photoHeight - 10 }]}>
                   <Ionicons name="play-circle" size={26} color="#FFFFFF" />
                 </View>
                 <Text style={styles.miniCaption} numberOfLines={1}>
                   {mem.caption || 'Video'}
                 </Text>
                 {authorName ? (
-                  <Text style={styles.miniAuthor} numberOfLines={1}>
+                  <Text style={[styles.miniAuthor, { color: vibe.accent }]} numberOfLines={1}>
                     {authorName}
                   </Text>
                 ) : null}
@@ -267,9 +399,11 @@ export default function VisionBoardGrid({
         })}
       </View>
 
-      <Text style={styles.tapHintText}>
-        Büyütmek veya dinlemek için herhangi bir parçaya dokun
-      </Text>
+      <View style={styles.boardFooterRow}>
+        <Text style={styles.tapHintText}>
+          Büyütmek veya dinlemek için panodaki herhangi bir anıya dokun
+        </Text>
+      </View>
 
       {renderZoomModal()}
     </View>
@@ -277,99 +411,206 @@ export default function VisionBoardGrid({
 }
 
 const styles = StyleSheet.create({
-  boardWrap: {
+  boardCanvas: {
     width: '100%',
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    padding: 12,
+    paddingTop: 10,
+    position: 'relative',
+    overflow: 'visible',
+  },
+  cornerTapeLeft: {
+    position: 'absolute',
+    top: -6,
+    left: 14,
+    width: 42,
+    height: 12,
+    borderRadius: 2,
+    opacity: 0.85,
+    transform: [{ rotate: '-18deg' }],
+    zIndex: 10,
+  },
+  cornerTapeRight: {
+    position: 'absolute',
+    top: -6,
+    right: 14,
+    width: 42,
+    height: 12,
+    borderRadius: 2,
+    opacity: 0.85,
+    transform: [{ rotate: '18deg' }],
+    zIndex: 10,
+  },
+  vibeHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginBottom: 10,
+  },
+  vibePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 12,
+  },
+  vibePillText: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.3,
   },
   boardGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    rowGap: 10,
+    rowGap: 12,
+    alignItems: 'flex-start',
   },
   polaroidTile: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 6,
+    borderRadius: 5,
     borderWidth: 1,
-    borderColor: '#E5DDD0',
-    padding: 5,
-    paddingBottom: 6,
+    borderColor: '#EAE1D3',
+    padding: 6,
+    paddingBottom: 7,
     alignItems: 'center',
     position: 'relative',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 3,
-    elevation: 2,
+    shadowColor: '#3A2024',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    elevation: 3,
   },
   miniTape: {
-    width: 34,
-    height: 8,
-    borderRadius: 1,
-    marginBottom: -4,
+    width: 38,
+    height: 9,
+    borderRadius: 1.5,
+    marginBottom: -5,
     zIndex: 5,
-    opacity: 0.85,
+    opacity: 0.9,
+    borderWidth: 0.5,
+    borderColor: 'rgba(0,0,0,0.06)',
+  },
+  photoFrameInner: {
+    width: '100%',
+    position: 'relative',
   },
   miniPhoto: {
     width: '100%',
     borderRadius: 3,
     backgroundColor: '#EAD9C0',
-    marginBottom: 4,
+    marginBottom: 5,
+  },
+  cornerGoldSparkle: {
+    position: 'absolute',
+    bottom: 8,
+    right: 4,
+    fontSize: 10,
+    color: colors.goldStar,
+    textShadowColor: 'rgba(0,0,0,0.35)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
   },
   miniCaption: {
-    fontSize: 10,
+    fontSize: 10.5,
     fontWeight: '700',
     color: '#3A2828',
     textAlign: 'center',
+    fontStyle: 'italic',
+  },
+  authorChip: {
+    marginTop: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 8,
   },
   miniAuthor: {
     fontSize: 9,
-    fontWeight: '700',
-    color: colors.burgundy,
-    marginTop: 1,
+    fontWeight: '800',
     textAlign: 'center',
   },
   postitTile: {
-    borderRadius: 6,
+    borderRadius: 5,
     borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.08)',
-    padding: 9,
-    paddingTop: 14,
+    borderColor: 'rgba(130, 95, 50, 0.14)',
+    padding: 10,
+    paddingTop: 16,
     justifyContent: 'space-between',
-    minHeight: 102,
+    minHeight: 112,
     position: 'relative',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 3,
+    shadowColor: '#3A2024',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
     elevation: 2,
+    overflow: 'hidden',
   },
   miniPin: {
     position: 'absolute',
     top: 5,
     alignSelf: 'center',
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.25,
+    shadowRadius: 1,
+  },
+  miniPinShine: {
+    width: 3,
+    height: 3,
+    borderRadius: 1.5,
+    backgroundColor: 'rgba(255,255,255,0.6)',
+    marginTop: -2,
+    marginLeft: -2,
+  },
+  ruledLinesOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    top: 24,
+    paddingHorizontal: 8,
+    justifyContent: 'space-evenly',
+  },
+  ruledLine: {
+    height: 1,
+    backgroundColor: 'rgba(135, 110, 75, 0.12)',
+    width: '100%',
   },
   miniPostitText: {
     fontSize: 10.5,
     fontStyle: 'italic',
     color: '#3A2828',
-    lineHeight: 14,
+    lineHeight: 15,
+    zIndex: 2,
+  },
+  postitBottomRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 4,
+    marginTop: 6,
   },
   cassetteTile: {
     backgroundColor: '#353535',
-    borderRadius: 8,
+    borderRadius: 9,
     borderWidth: 1.5,
     borderColor: '#222',
     padding: 8,
     justifyContent: 'space-between',
-    minHeight: 102,
+    minHeight: 112,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.12,
-    shadowRadius: 3,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.16,
+    shadowRadius: 4,
+    elevation: 3,
   },
   miniCassetteTop: {
     backgroundColor: '#FDFBF5',
@@ -379,22 +620,48 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    borderBottomWidth: 2,
+    borderBottomColor: colors.burgundy,
   },
   miniCassetteTag: {
     fontSize: 8.5,
     fontWeight: '800',
     color: colors.burgundyDark,
   },
+  miniCassetteWindow: {
+    backgroundColor: '#1E1E1E',
+    borderRadius: 4,
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginVertical: 5,
+  },
+  miniSpool: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: '#FFF',
+    borderWidth: 2.5,
+    borderColor: '#888',
+  },
+  miniTapeStrip: {
+    flex: 1,
+    height: 3,
+    backgroundColor: '#5B3D30',
+    marginHorizontal: 6,
+  },
   miniCassetteTitle: {
     fontSize: 10.5,
     fontWeight: '700',
     color: '#FFFFFF',
-    marginVertical: 4,
   },
   miniCassetteFooter: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    marginTop: 4,
   },
   miniCassettePlay: {
     fontSize: 9.5,
@@ -407,31 +674,33 @@ const styles = StyleSheet.create({
   },
   videoTile: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 6,
+    borderRadius: 5,
     borderWidth: 1,
-    borderColor: '#E5DDD0',
-    padding: 5,
+    borderColor: '#EAE1D3',
+    padding: 6,
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 3,
-    elevation: 2,
+    shadowColor: '#3A2024',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    elevation: 3,
   },
   miniVideoBox: {
     width: '100%',
-    height: 76,
     borderRadius: 4,
     backgroundColor: '#251D1E',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 4,
   },
+  boardFooterRow: {
+    marginTop: 10,
+    alignItems: 'center',
+  },
   tapHintText: {
     fontSize: 10,
     color: colors.textMuted,
     textAlign: 'center',
-    marginTop: 8,
     fontStyle: 'italic',
   },
   zoomOverlay: {
