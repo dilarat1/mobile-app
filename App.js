@@ -235,6 +235,26 @@ function MainApp() {
     }
   };
 
+  // Grup kapsülüne etiketli katılımcı tarafından yeni anı eklendiğinde
+  const handleAddMemory = async (capsuleId, newMemoryOrArray) => {
+    const target = capsulesList.find((c) => c.id === capsuleId);
+    const currentMemories = target?.memories || [];
+    const additions = Array.isArray(newMemoryOrArray)
+      ? newMemoryOrArray
+      : [newMemoryOrArray];
+    const memories = [...currentMemories, ...additions];
+    const updates = {
+      memoryCount: memories.length,
+      memories,
+    };
+
+    const updated = await storageService.updateCapsule(capsuleId, updates, capsulesList);
+    setCapsulesList(updated);
+    if (selectedCapsule && selectedCapsule.id === capsuleId) {
+      setSelectedCapsule({ ...selectedCapsule, ...updates });
+    }
+  };
+
   // Kapsül silindiğinde (Sadece kapsülün sahibi silebilir)
   const handleDeleteCapsule = async (capsuleId) => {
     const target = capsulesList.find((c) => c.id === capsuleId);
@@ -423,6 +443,7 @@ function MainApp() {
           currentUser={currentUser}
           onClose={() => setSelectedCapsule(null)}
           onUnlock={handleUnlockCapsule}
+          onAddMemory={handleAddMemory}
           onDelete={handleDeleteCapsule}
         />
       )}

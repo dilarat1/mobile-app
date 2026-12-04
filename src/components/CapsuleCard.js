@@ -30,6 +30,13 @@ export default function CapsuleCard({
   const isOwner = Boolean(
     currentUser?.id && capsule.author?.id && currentUser.id === capsule.author.id
   );
+  const isGroupParticipant = Boolean(
+    capsule.isGroup &&
+      currentUser?.id &&
+      (isOwner ||
+        (Array.isArray(capsule.collaboratorIds) &&
+          capsule.collaboratorIds.includes(currentUser.id)))
+  );
 
   // Kilit açma butonu tıklama mantığı
   const handleUnlockPress = async () => {
@@ -328,6 +335,16 @@ export default function CapsuleCard({
           />
           <Text style={styles.likeCountText}> {likeCount} Nostalji</Text>
         </TouchableOpacity>
+
+        {isGroupParticipant && onPressCard && (
+          <TouchableOpacity
+            style={styles.addMemoryBtn}
+            onPress={onPressCard}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.addMemoryBtnText}>+ Anı Ekle</Text>
+          </TouchableOpacity>
+        )}
 
         {onPressCard && (
           <TouchableOpacity style={styles.detailBtn} onPress={onPressCard}>

@@ -13,6 +13,8 @@ import {
 } from 'react-native';
 import { colors } from '../theme/colors';
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
+import { toPersistentImageUri } from '../utils/mediaUtils';
 import { isTimeReached, formatRemainingTime, checkLocationLock } from '../utils/lockUtils';
 import LockBadges from '../components/LockBadges';
 import InstaxFrame from '../components/InstaxFrame';
@@ -26,17 +28,30 @@ export default function CapsuleDetailModal({
   currentUser,
   onClose,
   onUnlock,
+  onAddMemory,
   onDelete,
 }) {
   const [isUnlocked, setIsUnlocked] = useState(capsule?.isUnlocked || false);
   const [showRiddleInput, setShowRiddleInput] = useState(false);
   const [riddleAnswer, setRiddleAnswer] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
   const [isCheckingLoc, setIsCheckingLoc] = useState(false);
+  const [showAddMemoryModal, setShowAddMemoryModal] = useState(false);
+  const [newPickedImages, setNewPickedImages] = useState([]);
+  const [newPhotoCaption, setNewPhotoCaption] = useState('');
+  const [newPostItText, setNewPostItText] = useState('');
 
   if (!capsule) return null;
 
   const unlocked = isUnlocked || capsule.isUnlocked;
+  const isGroupParticipant = Boolean(
+    capsule.isGroup &&
+      currentUser?.id &&
+      (capsule.author?.id === currentUser.id ||
+        (Array.isArray(capsule.collaboratorIds) &&
+          capsule.collaboratorIds.includes(currentUser.id)))
+  );
 
   // Kilit açma işlemi
   const handleTryUnlock = async () => {
@@ -102,6 +117,79 @@ export default function CapsuleDetailModal({
       setStatusMsg(msg);
       Alert.alert('Hatalı', msg);
     }
+  };
+
+  // Grup katılımcısı için fotoğraf seçme
+  const handlePickGroupPhotos = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: true,
+        selectionLimit: 5,
+        quality: Platform.OS === 'web' ? 0.5 : 0.35,
+        base64: true,
+      });
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        const converted = [];
+        for (const asset of result.assets) {
+          const uri = await toPersistentImageUri(asset);
+          if (uri) converted.push(uri);
+        }
+        setNewPickedImages((prev) => [...prev, ...converted]);
+      }
+    } catch (e) {
+      Alert.alert('Hata', 'Fotoğraf seçilemedi.');
+    }
+  };
+
+  // Grup katılımcısının yeni anısını (Fotoğraf + Post-it) kaydetme
+  const handleSaveGroupMemory = async () => {
+    if (newPickedImages.length === 0 && !newPostItText.trim()) return;
+
+    const todayStr = new Date().toLocaleDateString('tr-TR', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+    const authorLabel = currentUser?.name || 'Grup Üyesi';
+    const itemsToAdd = [];
+
+    newPickedImages.forEach((uri, idx) => {
+      itemsToAdd.push({
+        id: `mem_${Date.now()}_grp_img_${idx}`,
+        type: 'polaroid',
+        image: uri,
+        caption: newPhotoCaption.trim() || `${authorLabel} ekledi`,
+        date: todayStr,
+        rotation: idx % 2 === 0 ? '-2deg' : '2deg',
+        tapeColor: colors.washiRose,
+      });
+    });
+
+    if (newPostItText.trim()) {
+      itemsToAdd.push({
+        id: `mem_${Date.now()}_grp_not`,
+        type: 'postit',
+        content: newPostItText.trim(),
+        author: authorLabel,
+        color: '#FFF6D1',
+        pinColor: colors.pinRed,
+      });
+    }
+
+    if (onAddMemory && itemsToAdd.length > 0) {
+      await onAddMemory(capsule.id, itemsToAdd);
+      setSuccessMsg(
+        unlocked
+          ? 'Anın grup kapsülüne eklendi!'
+          : 'Anın mühürlü grup kapsülünün içine eklendi! Vakti gelince herkes görecek.'
+      );
+    }
+
+    setNewPickedImages([]);
+    setNewPhotoCaption('');
+    setNewPostItText('');
+    setShowAddMemoryModal(false);
   };
 
   const content = (
@@ -181,6 +269,20 @@ export default function CapsuleDetailModal({
                   İçinde saklanan {capsule.memoryCount || 3} nostaljik anıyı görmek için şartları sağla.
                 </Text>
 
+                {successMsg ? (
+                  <Text
+                    style={{
+                      color: '#C8F7C5',
+                      fontSize: 12,
+                      fontWeight: '700',
+                      textAlign: 'center',
+                      marginBottom: 10,
+                    }}
+                  >
+                    {successMsg}
+                  </Text>
+                ) : null}
+
                 {statusMsg ? (
                   <Text
                     style={{
@@ -212,6 +314,26 @@ export default function CapsuleDetailModal({
                       : 'Kapsülü Aç'}
                   </Text>
                 </TouchableOpacity>
+
+                {isGroupParticipant && onAddMemory && (
+                  <TouchableOpacity
+                    style={[
+                      styles.unlockBtn,
+                      {
+                        marginTop: 10,
+                        backgroundColor: 'rgba(255,255,255,0.18)',
+                        borderWidth: 1,
+                        borderColor: '#FFF',
+                      },
+                    ]}
+                    onPress={() => {
+                      setSuccessMsg('');
+                      setShowAddMemoryModal(true);
+                    }}
+                  >
+                    <Text style={styles.unlockBtnText}>+ Grup Kapsülüne Anı Ekle</Text>
+                  </TouchableOpacity>
+                )}
               </View>
 
               {/* Şifre Giriş Kutusu */}
@@ -331,11 +453,109 @@ export default function CapsuleDetailModal({
                   pinColor={colors.pinRed}
                 />
               )}
+
+              {isGroupParticipant && onAddMemory && (
+                <TouchableOpacity
+                  style={styles.addMemoryFullBtn}
+                  onPress={() => {
+                    setSuccessMsg('');
+                    setShowAddMemoryModal(true);
+                  }}
+                >
+                  <Text style={styles.addMemoryFullBtnText}>+ Grup Kapsülüne Anı Ekle</Text>
+                </TouchableOpacity>
+              )}
             </View>
           )}
 
           <View style={{ height: 40 }} />
         </ScrollView>
+
+        {/* Grup Katılımcısı İçin Anı Ekleme Modalı */}
+        {showAddMemoryModal && (
+          <View style={styles.newMemoryModalOverlay}>
+            <View style={styles.newMemoryModalCard}>
+              <Text style={styles.newMemoryModalTitle}>
+                Grup Kapsülüne Anı Ekle
+              </Text>
+
+              <TouchableOpacity
+                style={styles.modalPickPhotoBtn}
+                onPress={handlePickGroupPhotos}
+              >
+                <Ionicons name="image-outline" size={16} color={colors.burgundy} />
+                <Text style={styles.modalPickPhotoText}>
+                  {newPickedImages.length > 0
+                    ? `Fotoğraf Ekle (Seçilen: ${newPickedImages.length})`
+                    : 'Galeriden Fotoğraf Seç (Çoklu)'}
+                </Text>
+              </TouchableOpacity>
+
+              {newPickedImages.length > 0 && (
+                <>
+                  <View style={styles.modalPhotosRow}>
+                    {newPickedImages.map((uri, idx) => (
+                      <View key={idx} style={styles.modalPhotoWrap}>
+                        <Image source={{ uri }} style={styles.modalPhotoThumb} />
+                        <TouchableOpacity
+                          style={styles.modalPhotoRemove}
+                          onPress={() =>
+                            setNewPickedImages((prev) =>
+                              prev.filter((_, i) => i !== idx)
+                            )
+                          }
+                        >
+                          <Ionicons
+                            name="close-circle"
+                            size={18}
+                            color={colors.burgundy}
+                          />
+                        </TouchableOpacity>
+                      </View>
+                    ))}
+                  </View>
+                  <TextInput
+                    style={[styles.newMemoryInput, { height: 40, minHeight: 40, marginBottom: 10 }]}
+                    placeholder="Fotoğraf altı yazısı (isteğe bağlı)..."
+                    placeholderTextColor="#999"
+                    value={newPhotoCaption}
+                    onChangeText={setNewPhotoCaption}
+                  />
+                </>
+              )}
+
+              <TextInput
+                style={styles.newMemoryInput}
+                placeholder="Grup kapsülüne Post-it notu yaz..."
+                placeholderTextColor="#999"
+                value={newPostItText}
+                onChangeText={setNewPostItText}
+                multiline
+                numberOfLines={3}
+              />
+
+              <View style={styles.newMemoryBtnRow}>
+                <TouchableOpacity
+                  style={styles.newMemoryCancelBtn}
+                  onPress={() => {
+                    setNewPickedImages([]);
+                    setNewPhotoCaption('');
+                    setNewPostItText('');
+                    setShowAddMemoryModal(false);
+                  }}
+                >
+                  <Text style={styles.newMemoryCancelText}>İptal</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.newMemorySaveBtn}
+                  onPress={handleSaveGroupMemory}
+                >
+                  <Text style={styles.newMemorySaveText}>Kapsüle Ekle</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        )}
       </View>
   );
 
