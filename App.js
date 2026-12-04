@@ -363,10 +363,14 @@ function MainApp() {
           friend={selectedFriendProfile}
           capsules={capsulesList}
           currentUser={currentUser}
+          myFriends={friendshipsState.friends}
+          incomingRequests={friendshipsState.incomingRequests}
+          outgoingRequests={friendshipsState.outgoingRequests}
           onClose={() => setSelectedFriendProfile(null)}
           onSelectCapsule={(cap) => setSelectedCapsule(cap)}
           onUnlockCapsule={handleUnlockCapsule}
           onDeleteCapsule={handleDeleteCapsule}
+          onSelectFriend={(person) => setSelectedFriendProfile(person)}
         />
       )}
 
