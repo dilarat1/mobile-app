@@ -295,30 +295,6 @@ function MainApp() {
     return node;
   };
 
-  if (isLoading) {
-    return wrapForWeb(
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={colors.burgundy} />
-        <Text style={styles.loadingText}>TimeCapsule Yükleniyor...</Text>
-      </View>
-    );
-  }
-
-  // Kayıtlı / giriş yapmış kullanıcı yoksa Auth ekranını göster
-  if (!currentUser) {
-    return wrapForWeb(
-      <SafeAreaView style={styles.container}>
-        <StatusBar style="light" />
-        <AuthScreen
-          onAuthSuccess={(user) => {
-            setCurrentUser(user);
-            if (user?.id) setFirebaseAuthUid(user.id);
-          }}
-        />
-      </SafeAreaView>
-    );
-  }
-
   const liveFriendshipsState = useMemo(() => {
     const mergePerson = (person) => {
       if (!person?.id || !publicUsersMap[person.id]) return person;
@@ -384,6 +360,30 @@ function MainApp() {
     }
     return selectedFriendProfile;
   }, [selectedFriendProfile, publicUsersMap]);
+
+  if (isLoading) {
+    return wrapForWeb(
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color={colors.burgundy} />
+        <Text style={styles.loadingText}>TimeCapsule Yükleniyor...</Text>
+      </View>
+    );
+  }
+
+  // Kayıtlı / giriş yapmış kullanıcı yoksa Auth ekranını göster
+  if (!currentUser) {
+    return wrapForWeb(
+      <SafeAreaView style={styles.container}>
+        <StatusBar style="light" />
+        <AuthScreen
+          onAuthSuccess={(user) => {
+            setCurrentUser(user);
+            if (user?.id) setFirebaseAuthUid(user.id);
+          }}
+        />
+      </SafeAreaView>
+    );
+  }
 
   const notificationsList = buildNotifications({
     capsules: liveCapsulesList,
