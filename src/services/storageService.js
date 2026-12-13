@@ -508,6 +508,7 @@ export const storageService = {
     if (isFirebaseConfigured && auth && db && Platform.OS === 'web') {
       try {
         const provider = new GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
         const result = await signInWithPopup(auth, provider);
         const gUser = result.user;
         const userRef = doc(db, 'users', gUser.uid);
