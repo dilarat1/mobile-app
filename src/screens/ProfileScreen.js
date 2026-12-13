@@ -12,10 +12,18 @@ import {
   Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { colors } from '../theme/colors';
 import { storageService } from '../services/storageService';
 import GinghamHeader from '../components/GinghamHeader';
 import CapsuleGridTile from '../components/CapsuleGridTile';
+import CapsuleCard from '../components/CapsuleCard';
+
+const VIEW_OPTIONS = [
+  { cols: 1, icon: 'square-outline' },
+  { cols: 2, icon: 'grid-outline' },
+  { cols: 3, icon: 'apps-outline' },
+];
 
 export default function ProfileScreen({
   currentUser,
@@ -29,6 +37,21 @@ export default function ProfileScreen({
 }) {
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [archiveFilter, setArchiveFilter] = useState('all'); // 'all' | 'locked' | 'unlocked'
+  const [columns, setColumns] = useState(2);
+
+  useEffect(() => {
+    AsyncStorage.getItem('@timecapsule_view_mode_v1')
+      .then((v) => {
+        const n = Number(v);
+        if ([1, 2, 3].includes(n)) setColumns(n);
+      })
+      .catch(() => {});
+  }, []);
+
+  const changeColumns = (n) => {
+    setColumns(n);
+    AsyncStorage.setItem('@timecapsule_view_mode_v1', String(n)).catch(() => {});
+  };
 
   const [isEditingBio, setIsEditingBio] = useState(false);
   const [nameInput, setNameInput] = useState(currentUser?.name || '');
@@ -316,12 +339,40 @@ export default function ProfileScreen({
           </View>
         ) : null}
 
-        {/* KAPSÜL ARŞİVİ BAŞLIĞI */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10 }}>
-          <Ionicons name="images-outline" size={16} color={colors.burgundyDark} />
-          <Text style={{ fontSize: 14, fontWeight: '800', color: colors.burgundyDark }}>
-            Kapsül Arşivim ({userCapsules.length})
-          </Text>
+        {/* KAPSÜL ARŞİVİ BAŞLIĞI + GÖRÜNÜM SEÇİCİ */}
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            marginBottom: 10,
+          }}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Ionicons name="images-outline" size={16} color={colors.burgundyDark} />
+            <Text style={{ fontSize: 14, fontWeight: '800', color={colors.burgundyDark} }}>
+              Kapsül Arşivim ({userCapsules.length})
+            </Text>
+          </View>
+          <View style={styles.viewToggle}>
+            {VIEW_OPTIONS.map((opt) => {
+              const active = columns === opt.cols;
+              return (
+                <TouchableOpacity
+                  key={opt.cols}
+                  style={[styles.viewBtn, active && styles.viewBtnActive]}
+                  onPress={() => changeColumns(opt.cols)}
+                  hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                >
+                  <Ionicons
+                    name={opt.icon}
+                    size={14}
+                    color={active ? '#FFFFFF' : colors.textSecondary}
+                  />
+                </TouchableOpacity>
+              );
+            })}
+          </View>
         </View>
 
         <View>
@@ -368,13 +419,27 @@ export default function ProfileScreen({
                   </TouchableOpacity>
                 )}
               </View>
-            ) : (
-              <View style={[styles.archiveGrid, { marginHorizontal: -5 }]}>
+            ) : columns === 1 ? (
+              <View style={{ marginHorizontal: -16 }}>
                 {filteredArchive.map((cap) => (
-                  <View key={cap.id} style={{ width: '50%' }}>
+                  <CapsuleCard
+                    key={cap.id}
+                    capsule={cap}
+                    currentUser={currentUser}
+                    onPressCard={() => onSelectCapsule && onSelectCapsule(cap)}
+                  />
+                ))}
+              </View>
+            ) : (
+              <View style={[styles.archiveGrid, { marginHorizontal: columns >= 3 ? -3 : -5 }]}>
+                {filteredArchive.map((cap) => (
+                  <View
+                    key={cap.id}
+                    style={{ width: columns === 3 ? '33.333%' : '50%' }}
+                  >
                     <CapsuleGridTile
                       capsule={cap}
-                      columns={2}
+                      columns={columns}
                       onPress={() => onSelectCapsule && onSelectCapsule(cap)}
                     />
                   </View>
@@ -779,11 +844,28 @@ const styles = StyleSheet.create({
   filterPillTextActive: {
     color: '#FFFFFF',
   },
+  viewToggle: {
+    flexDirection: 'row',
+    backgroundColor: '#FFFDF8',
+    borderWidth: 1,
+    borderColor: '#E8D9C5',
+    borderRadius: 14,
+    padding: 2,
+    gap: 2,
+  },
+  viewBtn: {
+    width: 26,
+    height: 24,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  viewBtnActive: {
+    backgroundColor: colors.burgundy,
+  },
   archiveGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    gap: 10,
   },
   archiveCard: {
     width: '48%',
