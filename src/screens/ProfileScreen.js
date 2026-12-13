@@ -350,7 +350,7 @@ export default function ProfileScreen({
                 )}
               </View>
 
-              <Text style={styles.inputLabel}>Veya Hazır Avatar Seç (10 Çeşit)</Text>
+              <Text style={styles.inputLabel}>Veya Hazır Avatar Seç</Text>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
