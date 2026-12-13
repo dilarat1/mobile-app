@@ -12,9 +12,12 @@ import {
   Platform,
   ActivityIndicator,
   Share,
+  Linking,
 } from 'react-native';
 import { colors } from '../theme/colors';
 import { Ionicons } from '@expo/vector-icons';
+import { buildCapsuleEmailContent } from '../utils/emailUtils';
+import { emailService } from '../services/emailService';
 import * as ImagePicker from 'expo-image-picker';
 import {
   useAudioRecorder,
@@ -676,6 +679,35 @@ export default function CapsuleDetailModal({
                 fallbackTitle={capsule.title}
                 fallbackDescription={capsule.description}
               />
+
+              <TouchableOpacity
+                style={styles.emailActionBtn}
+                onPress={async () => {
+                  if (emailService.isConfigured() && currentUser?.email) {
+                    const res = await emailService.sendUnlockedCapsuleEmail({
+                      toEmail: currentUser.email,
+                      toName: currentUser.name,
+                      capsule,
+                    });
+                    if (res.ok) {
+                      setSuccessMsg(`Kapsül özeti ${currentUser.email} adresine gönderildi!`);
+                      return;
+                    }
+                  }
+                  const { subject, body } = buildCapsuleEmailContent(capsule, currentUser?.name);
+                  const toAddr = currentUser?.email ? encodeURIComponent(currentUser.email) : '';
+                  const mailtoUrl = `mailto:${toAddr}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+                  try {
+                    await Linking.openURL(mailtoUrl);
+                  } catch (e) {
+                    Alert.alert('E-posta Açılamadı', 'Cihazınızda varsayılan bir e-posta uygulaması bulunamadı.');
+                  }
+                }}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="mail-outline" size={16} color={colors.burgundy} />
+                <Text style={styles.emailActionBtnText}>Kapsülü E-posta ile Gönder</Text>
+              </TouchableOpacity>
             </View>
           )}
 
@@ -1285,5 +1317,23 @@ const styles = StyleSheet.create({
     right: -6,
     backgroundColor: '#FFF',
     borderRadius: 10,
+  },
+  emailActionBtn: {
+    marginTop: 14,
+    backgroundColor: '#FFFDF8',
+    borderWidth: 1.5,
+    borderColor: colors.burgundy,
+    borderRadius: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  emailActionBtnText: {
+    color: colors.burgundy,
+    fontSize: 13,
+    fontWeight: '800',
   },
 });

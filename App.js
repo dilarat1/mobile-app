@@ -13,6 +13,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from './src/theme/colors';
 import { isFirebaseConfigured } from './src/config/firebase';
 import { storageService } from './src/services/storageService';
+import { emailService } from './src/services/emailService';
+import { isTimeReached } from './src/utils/lockUtils';
 import AuthScreen from './src/screens/AuthScreen';
 import FeedScreen from './src/screens/FeedScreen';
 import CreateScreen from './src/screens/CreateScreen';
@@ -245,6 +247,7 @@ function MainApp() {
 
   // Kapsül mührü açıldığında
   const handleUnlockCapsule = async (capsuleId) => {
+    const target = liveCapsulesList.find((c) => c.id === capsuleId) || capsulesList.find((c) => c.id === capsuleId);
     const updated = await storageService.updateCapsule(
       capsuleId,
       { isUnlocked: true },
@@ -253,6 +256,28 @@ function MainApp() {
     setCapsulesList(updated);
     if (selectedCapsule && selectedCapsule.id === capsuleId) {
       setSelectedCapsule({ ...selectedCapsule, isUnlocked: true });
+    }
+
+    // EmailJS yapılandırılmışsa ve daha önce gönderilmediyse otomatik e-posta at
+    if (
+      emailService.isConfigured() &&
+      target &&
+      !target.unlockEmailSent &&
+      currentUser?.email
+    ) {
+      const res = await emailService.sendUnlockedCapsuleEmail({
+        toEmail: currentUser.email,
+        toName: currentUser.name,
+        capsule: { ...target, isUnlocked: true },
+      });
+      if (res.ok) {
+        const marked = await storageService.updateCapsule(
+          capsuleId,
+          { unlockEmailSent: true, unlockEmailSentAt: new Date().toISOString() },
+          updated
+        );
+        setCapsulesList(marked);
+      }
     }
   };
 
@@ -398,6 +423,40 @@ function MainApp() {
       }
     }
   }, [pendingCapsuleId, currentUser, liveCapsulesList]);
+
+  // EmailJS yapılandırılmışsa vakti gelen/açılan kapsüller için otomatik e-posta gönder
+  useEffect(() => {
+    if (!emailService.isConfigured() || !currentUser?.email || liveCapsulesList.length === 0) {
+      return;
+    }
+    const uid = currentUser.id;
+    const dueCapsules = liveCapsulesList.filter((cap) => {
+      if (cap.unlockEmailSent) return false;
+      const isMine =
+        cap.author?.id === uid ||
+        (Array.isArray(cap.collaboratorIds) && cap.collaboratorIds.includes(uid));
+      if (!isMine) return false;
+      const timeDue = cap.locks?.time?.enabled && isTimeReached(cap.locks.time);
+      return cap.isUnlocked || timeDue;
+    });
+
+    if (dueCapsules.length === 0) return;
+
+    dueCapsules.forEach(async (cap) => {
+      const res = await emailService.sendUnlockedCapsuleEmail({
+        toEmail: currentUser.email,
+        toName: currentUser.name,
+        capsule: cap,
+      });
+      if (res.ok) {
+        await storageService.updateCapsule(
+          cap.id,
+          { unlockEmailSent: true, unlockEmailSentAt: new Date().toISOString() },
+          capsulesList
+        );
+      }
+    });
+  }, [liveCapsulesList, currentUser]);
 
   if (isLoading) {
     return wrapForWeb(
