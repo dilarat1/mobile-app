@@ -350,7 +350,7 @@ export default function ProfileScreen({
         >
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Ionicons name="images-outline" size={16} color={colors.burgundyDark} />
-            <Text style={{ fontSize: 14, fontWeight: '800', color={colors.burgundyDark} }}>
+            <Text style={{ fontSize: 14, fontWeight: '800', color: colors.burgundyDark }}>
               Kapsül Arşivim ({userCapsules.length})
             </Text>
           </View>
