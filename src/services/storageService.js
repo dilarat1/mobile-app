@@ -102,16 +102,24 @@ function prepareCapsuleForFirestore(capsule) {
   return copy;
 }
 
-// Firestore'dan okunan kapsülde kapak görselini polaroid anısından geri bağla
+// Firestore'dan okunan kapsülde kapak görselini polaroid anısından geri bağla (stok görseli temizle)
 function hydrateCapsule(capsule) {
   if (!capsule) return capsule;
-  if (!capsule.previewCover) {
+  const isStockCover =
+    typeof capsule.previewCover === 'string' &&
+    capsule.previewCover.includes('photo-1516589178581');
+  if (!capsule.previewCover || isStockCover) {
     const firstImg = Array.isArray(capsule.memories)
-      ? capsule.memories.find((m) => m.type === 'polaroid' && m.image)?.image
+      ? capsule.memories.find(
+          (m) =>
+            m.type === 'polaroid' &&
+            m.image &&
+            !String(m.image).includes('photo-1516589178581')
+        )?.image
       : null;
     return {
       ...capsule,
-      previewCover: firstImg || FALLBACK_COVER,
+      previewCover: firstImg || '',
     };
   }
   return capsule;

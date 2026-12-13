@@ -727,9 +727,7 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
       },
       isUnlocked: isInitiallyUnlocked,
       memoryCount: initialMemories.length,
-      previewCover:
-        pickedImages[0] ||
-        'https://images.unsplash.com/photo-1516589178581-6cd7833ae3b2?w=600',
+      previewCover: pickedImages[0] || '',
       tag:
         destination === 'self'
           ? 'Gelecekteki Kendime'

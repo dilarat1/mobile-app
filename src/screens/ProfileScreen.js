@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { storageService } from '../services/storageService';
 import GinghamHeader from '../components/GinghamHeader';
+import CapsuleGridTile from '../components/CapsuleGridTile';
 
 export default function ProfileScreen({
   currentUser,
@@ -368,79 +369,15 @@ export default function ProfileScreen({
                 )}
               </View>
             ) : (
-              <View style={styles.archiveGrid}>
+              <View style={[styles.archiveGrid, { marginHorizontal: -5 }]}>
                 {filteredArchive.map((cap) => (
-                  <TouchableOpacity
-                    key={cap.id}
-                    style={styles.archiveCard}
-                    onPress={() => onSelectCapsule && onSelectCapsule(cap)}
-                    activeOpacity={0.85}
-                  >
-                    {cap.isUnlocked ? (
-                      <Image
-                        source={{ uri: cap.previewCover }}
-                        style={styles.archiveCover}
-                      />
-                    ) : (
-                      <View
-                        style={[
-                          styles.archiveCover,
-                          {
-                            backgroundColor: colors.burgundyDark,
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                          },
-                        ]}
-                      >
-                        <Ionicons name="lock-closed" size={26} color={colors.goldStar} />
-                        <Text
-                          style={{
-                            color: colors.parchment,
-                            fontSize: 10,
-                            fontWeight: '700',
-                            marginTop: 4,
-                          }}
-                        >
-                          Gizli İçerik
-                        </Text>
-                      </View>
-                    )}
-                    <View style={styles.archiveBadgeRow}>
-                      <View
-                        style={[
-                          styles.archiveStatusBadge,
-                          cap.isUnlocked ? styles.badgeSuccess : styles.badgeWarn,
-                        ]}
-                      >
-                        <Ionicons
-                          name={cap.isUnlocked ? 'lock-open' : 'lock-closed'}
-                          size={10}
-                          color={cap.isUnlocked ? '#215C32' : colors.burgundy}
-                        />
-                        <Text
-                          style={[
-                            styles.archiveStatusText,
-                            { color: cap.isUnlocked ? '#215C32' : colors.burgundy },
-                          ]}
-                        >
-                          {cap.isUnlocked ? 'Açık' : 'Mühürlü'}
-                        </Text>
-                      </View>
-                      {cap.visibility === 'inbox' && (
-                        <View style={styles.privateTag}>
-                          <Ionicons name="mail" size={10} color="#FFF" />
-                        </View>
-                      )}
-                    </View>
-                    <View style={styles.archiveBody}>
-                      <Text style={styles.archiveTitle} numberOfLines={1}>
-                        {cap.title}
-                      </Text>
-                      <Text style={styles.archiveDate} numberOfLines={1}>
-                        {cap.createdAt}
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
+                  <View key={cap.id} style={{ width: '50%' }}>
+                    <CapsuleGridTile
+                      capsule={cap}
+                      columns={2}
+                      onPress={() => onSelectCapsule && onSelectCapsule(cap)}
+                    />
+                  </View>
                 ))}
               </View>
             )}
