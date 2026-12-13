@@ -271,13 +271,20 @@ export default function FriendsScreen({
             </View>
             {incomingRequests.map((req) => (
               <View key={req.friendshipId} style={styles.userRow}>
-                <Image source={{ uri: req.avatar }} style={styles.avatar} />
-                <View style={styles.userInfo}>
-                  <Text style={styles.userName}>{req.name}</Text>
-                  <Text style={styles.userHandle}>
-                    {req.username ? `@${req.username}` : 'TimeCapsule Üyesi'}
-                  </Text>
-                </View>
+                <TouchableOpacity
+                  style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}
+                  onPress={() => onSelectFriend && onSelectFriend(req)}
+                  activeOpacity={0.75}
+                >
+                  <Image source={{ uri: req.avatar }} style={styles.avatar} />
+                  <View style={styles.userInfo}>
+                    <Text style={styles.userName}>{req.name}</Text>
+                    <Text style={styles.userHandle}>
+                      {req.username ? `@${req.username}` : 'TimeCapsule Üyesi'}
+                      {req.isVerified === false ? ' • Doğrulanmamış' : ''}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
                 <View style={styles.reqBtns}>
                   <TouchableOpacity
                     style={styles.acceptBtn}

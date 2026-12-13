@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
   Modal,
   Platform,
+  Switch,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -300,6 +301,60 @@ export default function ProfileScreen({
               ? currentUser.bio
               : 'Zaman kapsülleriyle anılarını mühürleyen TimeCapsule üyesi'}
           </Text>
+
+          {/* Hesap Doğrulama & Gizlilik Durumu Rozetleri */}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, marginTop: 8 }}>
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 4,
+                paddingHorizontal: 9,
+                paddingVertical: 4,
+                borderRadius: 12,
+                backgroundColor: currentUser?.phone ? '#EAF5EC' : '#FFF4E2',
+                borderWidth: 1,
+                borderColor: currentUser?.phone ? '#B8DEC0' : '#EED1A2',
+              }}
+            >
+              <Ionicons
+                name={currentUser?.phone ? 'checkmark-circle-outline' : 'alert-circle-outline'}
+                size={12}
+                color={currentUser?.phone ? '#215C32' : '#9C5C14'}
+              />
+              <Text
+                style={{
+                  fontSize: 10.5,
+                  fontWeight: '700',
+                  color: currentUser?.phone ? '#215C32' : '#9C5C14',
+                }}
+              >
+                {currentUser?.phone ? 'Doğrulanmış Hesap' : 'Doğrulanmamış Hesap'}
+              </Text>
+            </View>
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 4,
+                paddingHorizontal: 9,
+                paddingVertical: 4,
+                borderRadius: 12,
+                backgroundColor: '#F6EFE4',
+                borderWidth: 1,
+                borderColor: '#E8D9C5',
+              }}
+            >
+              <Ionicons
+                name={currentUser?.isPrivateAccount ? 'lock-closed-outline' : 'globe-outline'}
+                size={12}
+                color={colors.burgundy}
+              />
+              <Text style={{ fontSize: 10.5, fontWeight: '700', color: colors.burgundy }}>
+                {currentUser?.isPrivateAccount ? 'Gizli Hesap' : 'Açık Hesap'}
+              </Text>
+            </View>
+          </View>
 
           {/* Ad Soyad, Fotoğraf & Bio Düzenleme Formu */}
           {isEditingBio && (
@@ -663,6 +718,42 @@ export default function ProfileScreen({
                   </Text>
                 </View>
               ) : null}
+
+              <View style={styles.sectionCard}>
+                <View style={styles.sectionHeader}>
+                  <Ionicons name="lock-closed-outline" size={18} color={colors.burgundy} />
+                  <Text style={styles.sectionTitle}>Hesap Gizliliği</Text>
+                </View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: colors.textPrimary }}>
+                      {currentUser?.isPrivateAccount ? 'Gizli Hesap' : 'Açık Hesap'}
+                    </Text>
+                    <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 2, lineHeight: 16 }}>
+                      {currentUser?.isPrivateAccount
+                        ? 'Profilindeki açık kapsülleri yalnızca onayladığın arkadaşların görebilir.'
+                        : 'Profiline giren diğer kullanıcılar herkese açık kapsüllerini görebilir.'}
+                    </Text>
+                  </View>
+                  <Switch
+                    value={Boolean(currentUser?.isPrivateAccount)}
+                    onValueChange={async (val) => {
+                      const res = await storageService.updateAccountPrivacy(currentUser, val);
+                      if (res.ok && onUserUpdated) {
+                        onUserUpdated(res.user);
+                        setFeedback({
+                          type: 'success',
+                          text: val ? 'Hesabın Gizli Hesap olarak ayarlandı.' : 'Hesabın Açık Hesap olarak ayarlandı.',
+                        });
+                      } else if (!res.ok) {
+                        setFeedback({ type: 'error', text: res.error || 'Gizlilik güncellenemedi.' });
+                      }
+                    }}
+                    trackColor={{ false: '#D4C6B6', true: colors.burgundy }}
+                    thumbColor={currentUser?.isPrivateAccount ? colors.parchment : '#F4F3F4'}
+                  />
+                </View>
+              </View>
 
               <View style={styles.sectionCard}>
                 <View style={styles.sectionHeader}>

@@ -157,6 +157,59 @@ export default function FriendProfileModal({
             <Text style={styles.userHandle}>@{friend.username}</Text>
           ) : null}
 
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, marginTop: 8 }}>
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 4,
+                paddingHorizontal: 9,
+                paddingVertical: 4,
+                borderRadius: 12,
+                backgroundColor: friend.isVerified ? '#EAF5EC' : '#FFF4E2',
+                borderWidth: 1,
+                borderColor: friend.isVerified ? '#B8DEC0' : '#EED1A2',
+              }}
+            >
+              <Ionicons
+                name={friend.isVerified ? 'checkmark-circle-outline' : 'alert-circle-outline'}
+                size={12}
+                color={friend.isVerified ? '#215C32' : '#9C5C14'}
+              />
+              <Text
+                style={{
+                  fontSize: 10.5,
+                  fontWeight: '700',
+                  color: friend.isVerified ? '#215C32' : '#9C5C14',
+                }}
+              >
+                {friend.isVerified ? 'Doğrulanmış Hesap' : 'Doğrulanmamış Hesap'}
+              </Text>
+            </View>
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 4,
+                paddingHorizontal: 9,
+                paddingVertical: 4,
+                borderRadius: 12,
+                backgroundColor: '#F6EFE4',
+                borderWidth: 1,
+                borderColor: '#E8D9C5',
+              }}
+            >
+              <Ionicons
+                name={friend.isPrivateAccount ? 'lock-closed-outline' : 'globe-outline'}
+                size={12}
+                color={colors.burgundy}
+              />
+              <Text style={{ fontSize: 10.5, fontWeight: '700', color: colors.burgundy }}>
+                {friend.isPrivateAccount ? 'Gizli Hesap' : 'Açık Hesap'}
+              </Text>
+            </View>
+          </View>
+
           {/* Arkadaş değilse hızlı Arkadaş Ekle butonu */}
           {!isSelf && mainRelation === 'none' && (
             <TouchableOpacity
@@ -255,7 +308,15 @@ export default function FriendProfileModal({
         {/* SEKME 1: KAPSÜLLERİ */}
         {activeTab === 'capsules' && (
           <>
-            {visibleCapsules.length === 0 ? (
+            {friend.isPrivateAccount && !isFriendWithMe && !isSelf ? (
+              <View style={styles.emptyCard}>
+                <Ionicons name="lock-closed-outline" size={30} color={colors.burgundy} />
+                <Text style={styles.emptyTitle}>Bu Hesap Gizli</Text>
+                <Text style={styles.emptySub}>
+                  Bu kullanıcının kapsüllerini görebilmek için önce arkadaş olmalısınız.
+                </Text>
+              </View>
+            ) : visibleCapsules.length === 0 ? (
               <View style={styles.emptyCard}>
                 <Ionicons name="hourglass-outline" size={30} color={colors.burgundy} />
                 <Text style={styles.emptyTitle}>Henüz Paylaşılan Kapsül Yok</Text>

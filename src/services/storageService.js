@@ -53,13 +53,29 @@ const foldTurkish = (str) =>
     .replace(/ş/g, 's')
     .replace(/ü/g, 'u');
 
+// Kullanıcı adı belirlememiş hesaplar için otomatik benzersiz kullanıcı adı üret
+export const generateDefaultUsername = (name, email, uid = '') => {
+  const base =
+    normalizeUsername(name || (email ? email.split('@')[0] : '') || 'uye').slice(0, 12) ||
+    'uye';
+  const suffix =
+    String(uid || '')
+      .replace(/[^a-zA-Z0-9]/g, '')
+      .slice(-4)
+      .toLowerCase() || '01';
+  return `${base}_${suffix}`;
+};
+
 // Başka kullanıcılara gösterilecek gizlilik korumalı profil (E-posta ve telefon gizlenir)
 export const toPublicUser = (u) => {
   if (!u) return null;
+  const resolvedUsername = u.username || generateDefaultUsername(u.name, u.email, u.id);
   return {
     id: u.id,
     name: u.name || 'Kullanıcı',
-    username: u.username || '',
+    username: resolvedUsername,
+    isVerified: Boolean(u.phone),
+    isPrivateAccount: Boolean(u.isPrivateAccount),
     avatar:
       u.avatar ||
       'https://ui-avatars.com/api/?name=' +
@@ -500,12 +516,21 @@ export const storageService = {
         let userData;
         if (existingSnap.exists()) {
           userData = existingSnap.data();
+          if (!userData.username) {
+            userData = {
+              ...userData,
+              username: generateDefaultUsername(userData.name || gUser.displayName, userData.email || gUser.email, gUser.uid),
+            };
+            await setDoc(userRef, { username: userData.username }, { merge: true });
+          }
         } else {
           userData = {
             id: gUser.uid,
             name: gUser.displayName || gUser.email.split('@')[0],
+            username: generateDefaultUsername(gUser.displayName, gUser.email, gUser.uid),
             email: gUser.email.toLowerCase(),
             phone: '',
+            isPrivateAccount: false,
             method: 'google',
             avatar:
               gUser.photoURL ||
@@ -794,6 +819,31 @@ export const storageService = {
         this._syncPublicUserInFriendships(uid, updatedUser);
       } catch (err) {
         return { ok: false, error: 'Profil fotoğrafı kaydedilemedi: ' + (err.message || '') };
+      }
+    }
+
+    await AsyncStorage.setItem(USER_PROFILE_KEY, JSON.stringify(updatedUser));
+    return { ok: true, user: updatedUser };
+  },
+
+  async updateAccountPrivacy(currentUser, isPrivateAccount) {
+    if (!currentUser || !currentUser.id) {
+      return { ok: false, error: 'Aktif kullanıcı oturumu bulunamadı.' };
+    }
+    const uid = auth?.currentUser?.uid || currentUser.id;
+    const updatedUser = {
+      ...currentUser,
+      id: uid,
+      isPrivateAccount: Boolean(isPrivateAccount),
+      updatedAt: new Date().toISOString(),
+    };
+
+    if (isFirebaseConfigured && db) {
+      try {
+        await setDoc(doc(db, 'users', uid), updatedUser, { merge: true });
+        this._syncPublicUserInFriendships(uid, updatedUser);
+      } catch (err) {
+        return { ok: false, error: 'Gizlilik ayarı kaydedilemedi: ' + (err.message || '') };
       }
     }
 
