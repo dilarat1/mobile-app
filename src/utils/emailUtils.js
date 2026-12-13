@@ -56,15 +56,8 @@ export function buildCapsuleEmailContent(capsule, recipientName = '') {
   }
 
   lines.push('');
-  lines.push(
-    'Not: Fotoğraf, ses kaydı ve videoları tek dosyada açmak için TimeCapsule içinde "Hatıra Dosyası İndir" butonunu kullanabilirsin.'
-  );
-
-  const webUrl = getCapsuleWebUrl(capsule.id);
-  if (webUrl && !webUrl.includes('localhost') && !webUrl.includes('127.0.0.1')) {
-    lines.push('');
-    lines.push(`Kapsülü görüntüle: ${webUrl}`);
-  }
+  lines.push(`Kapsülü açmak için tıkla: ${getCapsuleWebUrl(capsule.id)}`);
+  lines.push('(Fotoğraf, ses ve videolar kapsülün içinde seni bekliyor.)');
 
   return {
     subject: `TimeCapsule Açıldı: ${capsule.title || 'Anı Kapsülü'}`,
