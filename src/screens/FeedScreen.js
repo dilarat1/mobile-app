@@ -51,7 +51,9 @@ export default function FeedScreen({
 
   const filteredCapsules = useMemo(() => {
     if (filterMode === 'self') {
-      return capsules.filter((c) => c.visibility === 'self' || !c.isGroup);
+      return capsules.filter(
+        (c) => c.visibility === 'self' || c.visibility === 'self_public' || !c.isGroup
+      );
     }
     if (filterMode === 'friends') {
       return capsules.filter((c) => c.isGroup);

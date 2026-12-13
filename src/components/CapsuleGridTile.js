@@ -75,6 +75,8 @@ export default function CapsuleGridTile({ capsule, columns = 2, onPress }) {
   const privacyMeta =
     capsule.visibility === 'self'
       ? { icon: 'eye-off-outline', label: 'Gizli', bg: 'rgba(44, 30, 26, 0.84)' }
+      : capsule.visibility === 'self_public'
+      ? { icon: 'eye-outline', label: 'Açık', bg: 'rgba(115, 28, 40, 0.82)' }
       : capsule.visibility === 'inbox'
       ? { icon: 'mail-outline', label: 'Kutum', bg: 'rgba(115, 28, 40, 0.88)' }
       : capsule.isGroup

@@ -566,7 +566,7 @@ function MainApp() {
               const isAuthor = c.author?.id === uid;
               const isCollab =
                 Array.isArray(c.collaboratorIds) && c.collaboratorIds.includes(uid);
-              if (c.visibility === 'self') return isAuthor;
+              if (c.visibility === 'self' || c.visibility === 'self_public') return isAuthor;
               return isAuthor || isCollab;
             })}
             currentUser={currentUser}

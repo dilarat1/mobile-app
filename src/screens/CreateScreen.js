@@ -48,6 +48,7 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
   // 0. Hedef / Kapsül Türü Seçimi ('self' | 'inbox')
   const [destination, setDestination] = useState('self');
   const [selectedMood, setSelectedMood] = useState('');
+  const [isSelfPublic, setIsSelfPublic] = useState(false);
   const [isSecretInbox, setIsSecretInbox] = useState(true);
 
   // 1. Temel Bilgiler & Gerçek Arkadaş Etiketleme
@@ -666,7 +667,13 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
       !timeLockEnabled && !locationLockEnabled && !riddleLockEnabled;
 
     const isSelfCapsule = destination === 'self';
-    const finalVisibility = isSelfCapsule ? 'self' : isSecretInbox ? 'inbox' : 'shared';
+    const finalVisibility = isSelfCapsule
+      ? isSelfPublic
+        ? 'self_public'
+        : 'self'
+      : isSecretInbox
+      ? 'inbox'
+      : 'shared';
     const collaboratorNames = isSelfCapsule ? [userName] : taggedUsers.map((u) => u.name);
     const collaboratorIds = isSelfCapsule
       ? [currentUser?.id || 'self']
@@ -686,8 +693,8 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
         avatar: userAvatar,
       },
       createdAt: todayStr,
-      visibility: finalVisibility, // 'self' | 'inbox' | 'shared'
-      isPublic: finalVisibility === 'shared',
+      visibility: finalVisibility, // 'self' | 'self_public' | 'inbox' | 'shared'
+      isPublic: finalVisibility === 'shared' || finalVisibility === 'self_public',
       mood: isSelfCapsule ? selectedMood : '',
       isGroup: !isSelfCapsule && collaboratorIds.length > 1,
       collaborators: collaboratorNames,
@@ -917,6 +924,22 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
                     <Text style={styles.friendChipText}>{prompt}</Text>
                   </TouchableOpacity>
                 ))}
+              </View>
+              <View style={[styles.switchRow, { marginTop: 12, borderTopWidth: 1, borderTopColor: '#EFE7DA', paddingTop: 10 }]}>
+                <View style={styles.switchTextCol}>
+                  <Text style={styles.switchTitle}>Arkadaşlarım Profilimde Görebilsin</Text>
+                  <Text style={styles.switchSub}>
+                    {isSelfPublic
+                      ? 'Profiline giren arkadaşların bu kapsülü görebilir.'
+                      : 'Tamamen gizli kalır, sadece sen görebilirsin.'}
+                  </Text>
+                </View>
+                <Switch
+                  value={isSelfPublic}
+                  onValueChange={setIsSelfPublic}
+                  trackColor={{ false: '#D4C6B6', true: colors.burgundy }}
+                  thumbColor={isSelfPublic ? colors.parchment : '#F4F3F4'}
+                />
               </View>
             </View>
           ) : (
