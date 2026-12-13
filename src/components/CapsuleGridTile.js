@@ -4,13 +4,73 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { formatRemainingTime } from '../utils/lockUtils';
 
+// Kullanıcı fotoğraf eklemediğinde sistemin koyduğu stok görsel (kapakta asla gösterilmez)
+const STOCK_PHOTO_MARKER = 'photo-1516589178581';
+const isRealPhoto = (uri) =>
+  Boolean(uri) && typeof uri === 'string' && !uri.includes(STOCK_PHOTO_MARKER);
+
 // Galeri düzeni için kompakt kapsül kutucuğu (2 veya 3 sütun)
 export default function CapsuleGridTile({ capsule, columns = 2, onPress }) {
   const unlocked = Boolean(capsule.isUnlocked);
   const compact = columns >= 3;
   const memories = Array.isArray(capsule.memories) ? capsule.memories : [];
-  const firstPhoto = memories.find((m) => m.type === 'polaroid' && m.image)?.image;
-  const cover = unlocked ? firstPhoto || capsule.previewCover : null;
+  const realPhoto = memories.find((m) => m.type === 'polaroid' && isRealPhoto(m.image))?.image;
+  const songWithCover = memories.find((m) => m.type === 'cassette' && m.coverUrl);
+  const anyCassette = memories.find((m) => m.type === 'cassette');
+  const firstNote = memories.find((m) => m.type === 'postit' && m.content)?.content;
+
+  const renderUnlockedCover = () => {
+    if (realPhoto) {
+      return <Image source={{ uri: realPhoto }} style={styles.coverImg} resizeMode="cover" />;
+    }
+    if (songWithCover) {
+      return (
+        <View style={[styles.coverImg, styles.songCover]}>
+          <Image source={{ uri: songWithCover.coverUrl }} style={styles.albumArt} resizeMode="cover" />
+          {!compact && (
+            <Text style={styles.songTitle} numberOfLines={2}>
+              {songWithCover.title}
+            </Text>
+          )}
+        </View>
+      );
+    }
+    if (firstNote) {
+      return (
+        <View style={[styles.coverImg, styles.noteCover]}>
+          <View style={styles.notePin} />
+          <Text
+            style={[styles.noteText, compact && styles.noteTextCompact]}
+            numberOfLines={compact ? 4 : 6}
+          >
+            {firstNote}
+          </Text>
+        </View>
+      );
+    }
+    if (anyCassette) {
+      return (
+        <View style={[styles.coverImg, styles.cassetteCover]}>
+          <View style={styles.cassetteBody}>
+            <View style={styles.cassetteWindow}>
+              <View style={styles.spool} />
+              <View style={styles.spool} />
+            </View>
+          </View>
+          {!compact && (
+            <Text style={styles.cassetteLabel} numberOfLines={1}>
+              {anyCassette.title || 'Ses Kaydı'}
+            </Text>
+          )}
+        </View>
+      );
+    }
+    return (
+      <View style={[styles.coverImg, styles.envelopeCover]}>
+        <Ionicons name="mail-open-outline" size={compact ? 22 : 30} color={colors.burgundy} />
+      </View>
+    );
+  };
 
   const typeIcon =
     capsule.visibility === 'self'
@@ -26,12 +86,8 @@ export default function CapsuleGridTile({ capsule, columns = 2, onPress }) {
       activeOpacity={0.85}
     >
       <View style={[styles.cover, compact && styles.coverCompact]}>
-        {unlocked && cover ? (
-          <Image source={{ uri: cover }} style={styles.coverImg} resizeMode="cover" />
-        ) : unlocked ? (
-          <View style={[styles.coverImg, styles.noteCover]}>
-            <Ionicons name="document-text-outline" size={compact ? 20 : 28} color={colors.burgundy} />
-          </View>
+        {unlocked ? (
+          renderUnlockedCover()
         ) : (
           <View style={[styles.coverImg, styles.sealedCover]}>
             <View style={styles.sealRing}>
@@ -102,6 +158,89 @@ const styles = StyleSheet.create({
   },
   noteCover: {
     backgroundColor: '#FFF6D1',
+    paddingHorizontal: 12,
+    paddingTop: 22,
+    paddingBottom: 10,
+    backgroundImage:
+      'repeating-linear-gradient(transparent, transparent 19px, rgba(195,168,108,0.35) 20px)',
+  },
+  notePin: {
+    position: 'absolute',
+    top: 8,
+    alignSelf: 'center',
+    left: '50%',
+    marginLeft: -5,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: colors.pinRed || '#B8323A',
+  },
+  noteText: {
+    fontSize: 12,
+    lineHeight: 20,
+    color: '#3B2D28',
+    fontStyle: 'italic',
+  },
+  noteTextCompact: {
+    fontSize: 9.5,
+    lineHeight: 15,
+  },
+  songCover: {
+    backgroundColor: '#2A1A1C',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 10,
+  },
+  albumArt: {
+    width: '78%',
+    aspectRatio: 1,
+    borderRadius: 6,
+  },
+  songTitle: {
+    marginTop: 8,
+    color: '#F3E6D3',
+    fontSize: 10.5,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  cassetteCover: {
+    backgroundColor: '#EFE2CF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 10,
+  },
+  cassetteBody: {
+    width: '82%',
+    aspectRatio: 1.6,
+    backgroundColor: '#3A2A26',
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cassetteWindow: {
+    width: '70%',
+    height: '42%',
+    backgroundColor: '#F6EFE4',
+    borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+  },
+  spool: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    borderWidth: 3,
+    borderColor: '#3A2A26',
+  },
+  cassetteLabel: {
+    marginTop: 8,
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: colors.burgundyDark,
+  },
+  envelopeCover: {
+    backgroundColor: '#F4E9DA',
     alignItems: 'center',
     justifyContent: 'center',
   },

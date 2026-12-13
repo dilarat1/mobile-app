@@ -578,16 +578,15 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
         });
       });
     } else if (polaroidCaption.trim()) {
+      // Fotoğraf seçilmeden sadece açıklama yazıldıysa stok görsel koyma, not olarak sakla
       initialMemories.push({
         id: `mem_${Date.now()}_img`,
-        type: 'polaroid',
-        image: 'https://images.unsplash.com/photo-1516589178581-6cd7833ae3b2?w=600',
-        caption: polaroidCaption.trim(),
-        date: todayStr,
+        type: 'postit',
+        content: polaroidCaption.trim(),
         author: userName,
         authorId: currentUser?.id || null,
-        rotation: '-2deg',
-        tapeColor: tapeColor,
+        color: postItColor,
+        pinColor: colors.pinRed,
       });
     }
     // 2. Kısa Video (Doldurulduysa ekle)
