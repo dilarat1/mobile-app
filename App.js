@@ -438,12 +438,19 @@ function MainApp() {
 
       {/* Ana Ekran Alanı */}
       <View style={styles.contentArea}>
-        {/* 1. SEKME: AKIŞ */}
+        {/* 1. SEKME: KAPSÜLLERİM (Sadece Kendi & Ortak Kapsüllerim) */}
         {currentTab === 'feed' && (
           <FeedScreen
-            capsules={liveCapsulesList.filter(
-              (c) => c.visibility !== 'inbox' && c.isPublic !== false
-            )}
+            capsules={liveCapsulesList.filter((c) => {
+              if (c.visibility === 'inbox') return false;
+              const uid = currentUser?.id;
+              if (!uid) return false;
+              const isAuthor = c.author?.id === uid;
+              const isCollab =
+                Array.isArray(c.collaboratorIds) && c.collaboratorIds.includes(uid);
+              if (c.visibility === 'self') return isAuthor;
+              return isAuthor || isCollab;
+            })}
             currentUser={currentUser}
             unreadNotificationsCount={unreadNotificationsCount}
             onOpenNotifications={() => setShowNotifications(true)}
@@ -580,12 +587,12 @@ function MainApp() {
             activeOpacity={0.7}
           >
             <Ionicons
-              name={currentTab === 'feed' ? 'home' : 'home-outline'}
+              name={currentTab === 'feed' ? 'hourglass' : 'hourglass-outline'}
               size={21}
               color={currentTab === 'feed' ? colors.burgundy : colors.textMuted}
             />
             <Text style={[styles.tabLabel, currentTab === 'feed' && styles.tabLabelActive]}>
-              Akış
+              Kapsüllerim
             </Text>
             {currentTab === 'feed' && <View style={styles.activeDot} />}
           </TouchableOpacity>

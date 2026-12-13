@@ -19,8 +19,6 @@ export default function CapsuleCard({
   const [riddleAnswer, setRiddleAnswer] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
   const [isCheckingLoc, setIsCheckingLoc] = useState(false);
-  const [isLiked, setIsLiked] = useState(false);
-  const [likeCount, setLikeCount] = useState(capsule.collaboratorCount * 3 + 2);
   const [isExpanded, setIsExpanded] = useState(capsule.isUnlocked);
 
   const unlocked = isUnlocked || capsule.isUnlocked;
@@ -105,12 +103,6 @@ export default function CapsuleCard({
       setStatusMsg(msg);
       Alert.alert('Yanlış Cevap', msg);
     }
-  };
-
-  // Beğeni toggle
-  const toggleLike = () => {
-    setIsLiked(!isLiked);
-    setLikeCount(isLiked ? likeCount - 1 : likeCount + 1);
   };
 
   return (
@@ -264,16 +256,31 @@ export default function CapsuleCard({
         </View>
       )}
 
-      {/* 5. ALT ETKİLEŞİM ÇUBUĞU */}
+      {/* 5. ALT BİLGİ ÇUBUĞU */}
       <View style={styles.footerRow}>
-        <TouchableOpacity style={styles.likeBtn} onPress={toggleLike} activeOpacity={0.7}>
+        <View style={styles.likeBtn}>
           <Ionicons
-            name={isLiked ? 'heart' : 'heart-outline'}
-            size={16}
+            name={
+              capsule.visibility === 'self'
+                ? 'person-outline'
+                : capsule.isGroup
+                ? 'people-outline'
+                : 'hourglass-outline'
+            }
+            size={15}
             color={colors.burgundy}
           />
-          <Text style={styles.likeCountText}> {likeCount} Nostalji</Text>
-        </TouchableOpacity>
+          <Text style={styles.likeCountText}>
+            {' '}
+            {capsule.visibility === 'self'
+              ? capsule.mood
+                ? `Kendime • ${capsule.mood}`
+                : 'Kendime Özel'
+              : capsule.isGroup
+              ? `Ortak (${capsule.collaboratorCount || capsule.collaboratorIds?.length || 1})`
+              : 'Kişisel Kapsül'}
+          </Text>
+        </View>
 
         {!unlocked && isGroupParticipant && onPressCard && (
           <TouchableOpacity

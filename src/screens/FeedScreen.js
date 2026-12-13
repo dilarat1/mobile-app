@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -23,13 +23,25 @@ export default function FeedScreen({
   onUnlockCapsule,
   onDeleteCapsule,
 }) {
+  const [filterMode, setFilterMode] = useState('all'); // 'all' | 'self' | 'friends'
+
+  const filteredCapsules = useMemo(() => {
+    if (filterMode === 'self') {
+      return capsules.filter((c) => c.visibility === 'self' || !c.isGroup);
+    }
+    if (filterMode === 'friends') {
+      return capsules.filter((c) => c.isGroup);
+    }
+    return capsules;
+  }, [capsules, filterMode]);
+
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor={colors.burgundyDark} />
 
       <GinghamHeader
-        title="TimeCapsule"
-        subtitle="Anılarını Kilitle, Zamanı Gelince Aç"
+        title="Kapsüllerim"
+        subtitle="Gelecekteki Kendine ve Sevdiklerine"
         rightAction={
           onOpenNotifications ? (
             <TouchableOpacity
@@ -50,9 +62,32 @@ export default function FeedScreen({
         }
       />
 
-      {/* Instagram Tarzı Saf Kapsül Akışı */}
+      {/* Kişisel / Ortak Filtre Çubuğu */}
+      <View style={styles.filterBar}>
+        {[
+          { id: 'all', label: 'Tümü' },
+          { id: 'self', label: 'Kendime Özel' },
+          { id: 'friends', label: 'Arkadaşlarla' },
+        ].map((tab) => {
+          const active = filterMode === tab.id;
+          return (
+            <TouchableOpacity
+              key={tab.id}
+              style={[styles.filterPill, active && styles.filterPillActive]}
+              onPress={() => setFilterMode(tab.id)}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.filterPillText, active && styles.filterPillTextActive]}>
+                {tab.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      {/* Kişisel & Ortak Zaman Kapsülleri Listesi */}
       <FlatList
-        data={capsules}
+        data={filteredCapsules}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
           <CapsuleCard
@@ -90,10 +125,10 @@ export default function FeedScreen({
               />
             </View>
 
-            <Text style={styles.emptyTitle}>Akışın Henüz Boş</Text>
+            <Text style={styles.emptyTitle}>Zaman Kapsüllerin Boş</Text>
 
             <Text style={styles.emptySub}>
-              Arkadaşlarınla ya da kendine özel sakladığın tüm kapsüller burada akışta görünecek.
+              Gelecekteki kendine mektuplar bırakabilir ya da yakın arkadaşlarınla ortak kapsüller mühürleyebilirsin.
             </Text>
 
             {onNavigateToCreate && (
@@ -103,7 +138,7 @@ export default function FeedScreen({
                 activeOpacity={0.85}
               >
                 <Ionicons name="add-circle-outline" size={16} color="#FFFFFF" />
-                <Text style={styles.emptyCtaText}>İlk Kapsülü Oluştur</Text>
+                <Text style={styles.emptyCtaText}>Kendine İlk Kapsülü Mühürle</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -225,5 +260,32 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '800',
+  },
+  filterBar: {
+    flexDirection: 'row',
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 4,
+    gap: 8,
+  },
+  filterPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 16,
+    backgroundColor: '#FFFDF8',
+    borderWidth: 1,
+    borderColor: '#E8D9C5',
+  },
+  filterPillActive: {
+    backgroundColor: colors.burgundy,
+    borderColor: colors.burgundy,
+  },
+  filterPillText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textSecondary,
+  },
+  filterPillTextActive: {
+    color: '#FFFFFF',
   },
 });

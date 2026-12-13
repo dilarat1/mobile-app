@@ -45,8 +45,9 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
       encodeURIComponent(userName) +
       '&background=731C28&color=FAF7F2';
 
-  // 0. Hedef / Yayın Yeri Seçimi ('feed' | 'inbox')
-  const [destination, setDestination] = useState('feed');
+  // 0. Hedef / Kapsül Türü Seçimi ('self' | 'inbox')
+  const [destination, setDestination] = useState('self');
+  const [selectedMood, setSelectedMood] = useState('');
 
   // 1. Temel Bilgiler & Gerçek Arkadaş Etiketleme
   const [title, setTitle] = useState('');
@@ -472,6 +473,7 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
   const resetForm = () => {
     setTitle('');
     setDescription('');
+    setSelectedMood('');
     setFriendQuery('');
     setFriendError('');
     setFormError('');
@@ -651,32 +653,43 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
     const isInitiallyUnlocked =
       !timeLockEnabled && !locationLockEnabled && !riddleLockEnabled;
 
-    const collaboratorNames = taggedUsers.map((u) => u.name);
-    const collaboratorIds = taggedUsers.map((u) => u.id);
+    const isSelfCapsule = destination === 'self';
+    const collaboratorNames = isSelfCapsule ? [userName] : taggedUsers.map((u) => u.name);
+    const collaboratorIds = isSelfCapsule
+      ? [currentUser?.id || 'self']
+      : taggedUsers.map((u) => u.id);
 
     const newCapsule = {
       id: `cap_${Date.now()}`,
       title: title.trim(),
       description:
-        description.trim() || 'Geleceğe bırakılan özel bir kapsül.',
+        description.trim() ||
+        (isSelfCapsule
+          ? 'Gelecekteki kendime mühürlenen özel mektup.'
+          : 'Geleceğe bırakılan özel bir kapsül.'),
       author: {
         id: currentUser?.id || 'self',
         name: userName,
         avatar: userAvatar,
       },
       createdAt: todayStr,
-      visibility: destination, // 'feed' | 'inbox'
-      isPublic: destination === 'feed',
-      isGroup: isGroup || taggedUsers.length > 1,
+      visibility: destination, // 'self' | 'inbox'
+      isPublic: false,
+      mood: isSelfCapsule ? selectedMood : '',
+      isGroup: !isSelfCapsule && (isGroup || collaboratorIds.length > 1),
       collaborators: collaboratorNames,
       collaboratorIds: collaboratorIds,
-      collaboratorCount: taggedUsers.length,
+      collaboratorCount: collaboratorIds.length,
       lockType: 'custom',
       locks: {
         time: {
           enabled: timeLockEnabled,
           unlockDateISO: targetDate.toISOString(),
-          label: resolvedTimeLabel,
+          label:
+            selectedTimePreset === 'surpriz'
+              ? 'Sürpriz Tarih'
+              : resolvedTimeLabel,
+          isSurpriseDate: selectedTimePreset === 'surpriz',
           remainingDays: calculatedRemainingDays,
         },
         location: {
@@ -707,9 +720,9 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
         pickedImages[0] ||
         'https://images.unsplash.com/photo-1516589178581-6cd7833ae3b2?w=600',
       tag:
-        destination === 'feed'
-          ? 'Ana Akış Kapsülü'
-          : 'Mesaj Kutusu Kapsülü',
+        destination === 'self'
+          ? 'Gelecekteki Kendime'
+          : 'Arkadaşlara Özel Kapsül',
       memories: initialMemories,
     };
 
@@ -750,42 +763,45 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
           </View>
         ) : null}
 
-        {/* 0. BÖLÜM: NEREYE GÖNDERİLSİN? (ANA AKIŞ vs MESAJ KUTUSU) */}
+        {/* 0. BÖLÜM: KAPSÜL TÜRÜ SEÇİMİ (Gelecekteki Kendime | Arkadaşlarıma) */}
         <View style={styles.cardSection}>
-          <Text style={styles.sectionTitle}>1. Yayın Yeri Seçimi</Text>
+          <Text style={styles.sectionTitle}>1. Kime Mühürleniyor?</Text>
           <Text style={styles.sectionSubtitle}>
-            Bu kapsül Ana Akış'ta mı paylaşılsın, yoksa sadece Mesaj Kutusu'na mı gitsin?
+            Gelecekteki kendine tamamen gizli bir mektup bırakabilir ya da arkadaşlarına özel gönderebilirsin.
           </Text>
 
           <View style={styles.destRow}>
             <TouchableOpacity
               style={[
                 styles.destCard,
-                destination === 'feed' && styles.destCardActive,
+                destination === 'self' && styles.destCardActive,
               ]}
-              onPress={() => setDestination('feed')}
+              onPress={() => {
+                setDestination('self');
+                setIsGroup(false);
+              }}
               activeOpacity={0.8}
             >
               <Ionicons
-                name="globe-outline"
+                name="person-outline"
                 size={22}
-                color={destination === 'feed' ? '#FFFFFF' : colors.burgundy}
+                color={destination === 'self' ? '#FFFFFF' : colors.burgundy}
               />
               <Text
                 style={[
                   styles.destTitle,
-                  destination === 'feed' && styles.destTitleActive,
+                  destination === 'self' && styles.destTitleActive,
                 ]}
               >
-                Ana Akış
+                Gelecekteki Kendime
               </Text>
               <Text
                 style={[
                   styles.destSub,
-                  destination === 'feed' && styles.destSubActive,
+                  destination === 'self' && styles.destSubActive,
                 ]}
               >
-                Akışta paylaşılır
+                Tamamen gizli, sadece ben
               </Text>
             </TouchableOpacity>
 
@@ -798,7 +814,7 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
               activeOpacity={0.8}
             >
               <Ionicons
-                name="chatbubbles-outline"
+                name="people-outline"
                 size={22}
                 color={destination === 'inbox' ? '#FFFFFF' : colors.burgundy}
               />
@@ -808,7 +824,7 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
                   destination === 'inbox' && styles.destTitleActive,
                 ]}
               >
-                Mesaj Kutusu
+                Arkadaşlarıma / Kutum
               </Text>
               <Text
                 style={[
@@ -816,7 +832,7 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
                   destination === 'inbox' && styles.destSubActive,
                 ]}
               >
-                Özel / Grup kutusuna gider
+                Seçtiğin kişilerle özel
               </Text>
             </TouchableOpacity>
           </View>
@@ -846,34 +862,64 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
             numberOfLines={3}
           />
 
-          {/* Arkadaş Etiketleme (Akış'ta Grup Kapsülü veya Mesaj Kutusu'nda Gizli Alıcı Seçimi) */}
-          {destination === 'feed' ? (
-            <View style={styles.switchRow}>
-              <View style={styles.switchTextCol}>
-                <Text style={styles.switchTitle}>Grup Kapsülü (Akışta Ortak Paylaş)</Text>
-                <Text style={styles.switchSub}>
-                  Normal veya grup kapsülü olarak Ana Akış'ta paylaşabilirsin.
-                </Text>
+          {/* Gelecekteki Kendime Özel: Ruh Hali & İlham Soruları | Arkadaşlarıma: Alıcı Seçimi */}
+          {destination === 'self' ? (
+            <View style={{ marginTop: 12, borderTopWidth: 1, borderTopColor: '#EFE7DA', paddingTop: 12 }}>
+              <Text style={styles.inputLabel}>Bugünkü Ruh Halin (İsteğe Bağlı)</Text>
+              <View style={styles.friendChipsWrap}>
+                {['Huzurlu', 'Mutlu', 'Heyecanlı', 'Düşünceli', 'Umutlu', 'Yorgun'].map((mood) => {
+                  const active = selectedMood === mood;
+                  return (
+                    <TouchableOpacity
+                      key={mood}
+                      style={[
+                        styles.friendChip,
+                        active && { backgroundColor: colors.burgundy, borderColor: colors.burgundyDark },
+                      ]}
+                      onPress={() => setSelectedMood(active ? '' : mood)}
+                    >
+                      <Text style={[styles.friendChipText, active && { color: '#FFFFFF' }]}>
+                        {mood}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
-              <Switch
-                value={isGroup}
-                onValueChange={setIsGroup}
-                trackColor={{ false: '#D4C6B6', true: colors.burgundy }}
-                thumbColor={isGroup ? colors.parchment : '#F4F3F4'}
-              />
+
+              <Text style={[styles.inputLabel, { marginTop: 12 }]}>
+                Ne Yazacağını Bilmiyorsan Bir Soru Seç (Nota Ekler)
+              </Text>
+              <View style={styles.friendChipsWrap}>
+                {[
+                  '1 yıl sonraki ben, şu an en çok neyi merak ediyorsun?',
+                  'Bugün seni en çok ne mutlu etti veya zorladı?',
+                  'Şu an hayatındaki en büyük hedefin ne?',
+                ].map((prompt) => (
+                  <TouchableOpacity
+                    key={prompt}
+                    style={styles.friendChip}
+                    onPress={() => {
+                      setMemoryType('postit');
+                      setPostItContent((prev) => (prev ? `${prev}\n\n${prompt}\n` : `${prompt}\n`));
+                    }}
+                  >
+                    <Text style={styles.friendChipText}>{prompt}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
             </View>
           ) : (
             <View style={[styles.switchRow, { borderTopWidth: 1, borderTopColor: '#EFE7DA', paddingTop: 10 }]}>
               <View style={styles.switchTextCol}>
-                <Text style={styles.switchTitle}>Gizli Mesaj Alıcıları</Text>
+                <Text style={styles.switchTitle}>Özel Kapsül Alıcıları</Text>
                 <Text style={styles.switchSub}>
-                  Bu kapsül Ana Akış'a düşmez; yalnızca seçtiğin kişiler Kutum sekmesinde görür.
+                  Bu kapsül yalnızca senin ve seçtiğin arkadaşlarının Kutum sekmesinde görünür.
                 </Text>
               </View>
             </View>
           )}
 
-          {(isGroup || destination === 'inbox') && (
+          {destination === 'inbox' && (
             <View style={styles.groupAddArea}>
               {friends.length > 0 && (
                 <View style={{ marginBottom: 10 }}>
@@ -999,6 +1045,7 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
                     { id: '1hafta', label: '1 Hafta Sonra', days: 7 },
                     { id: '1ay', label: '1 Ay Sonra', days: 30 },
                     { id: '1yil', label: '1 Yıl Sonra', days: 365 },
+                    { id: 'surpriz', label: 'Beni Şaşırt', days: null },
                     { id: 'takvim', label: 'Takvimden Seç', days: null },
                   ].map((p) => (
                     <TouchableOpacity
@@ -1009,7 +1056,10 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
                       ]}
                       onPress={() => {
                         setSelectedTimePreset(p.id);
-                        if (p.days) {
+                        if (p.id === 'surpriz') {
+                          const randomDays = Math.floor(90 + Math.random() * 640);
+                          setSelectedDateObj(new Date(Date.now() + randomDays * 86400000));
+                        } else if (p.days) {
                           setSelectedDateObj(new Date(Date.now() + p.days * 86400000));
                         }
                       }}
@@ -1031,6 +1081,13 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
                     selectedDate={selectedDateObj}
                     onSelectDate={setSelectedDateObj}
                   />
+                ) : selectedTimePreset === 'surpriz' ? (
+                  <View style={styles.selectedDateBanner}>
+                    <Ionicons name="sparkles-outline" size={14} color={colors.burgundy} />
+                    <Text style={styles.selectedDateBannerText}>
+                      Sürpriz Tarih: 3 ay – 2 yıl arası gizli bir gün seçildi
+                    </Text>
+                  </View>
                 ) : (
                   <View style={styles.selectedDateBanner}>
                     <Ionicons name="calendar-outline" size={14} color={colors.burgundy} />
@@ -1706,9 +1763,9 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
           <Text style={styles.sealButtonText}>
             {isSubmitting
               ? 'Kaydediliyor...'
-              : destination === 'feed'
-              ? 'Mühürle ve Ana Akışta Paylaş'
-              : 'Mühürle ve Mesaj Kutusuna Gönder'}
+              : destination === 'self'
+              ? 'Gelecekteki Kendime Mühürle'
+              : 'Mühürle ve Arkadaşlarıma Gönder'}
           </Text>
         </TouchableOpacity>
 
