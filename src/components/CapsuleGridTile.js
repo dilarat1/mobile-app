@@ -72,12 +72,14 @@ export default function CapsuleGridTile({ capsule, columns = 2, onPress }) {
     );
   };
 
-  const typeIcon =
+  const privacyMeta =
     capsule.visibility === 'self'
-      ? 'person'
+      ? { icon: 'eye-off-outline', label: 'Gizli', bg: 'rgba(44, 30, 26, 0.84)' }
+      : capsule.visibility === 'inbox'
+      ? { icon: 'mail-outline', label: 'Kutum', bg: 'rgba(115, 28, 40, 0.88)' }
       : capsule.isGroup
-      ? 'people'
-      : 'mail';
+      ? { icon: 'people-outline', label: 'Ortak', bg: 'rgba(33, 92, 50, 0.85)' }
+      : { icon: 'person-outline', label: 'Kişisel', bg: 'rgba(74, 17, 25, 0.78)' };
 
   return (
     <TouchableOpacity
@@ -105,8 +107,9 @@ export default function CapsuleGridTile({ capsule, columns = 2, onPress }) {
           </View>
         )}
 
-        <View style={styles.typeBadge}>
-          <Ionicons name={typeIcon} size={10} color="#FFF" />
+        <View style={[styles.typeBadge, { backgroundColor: privacyMeta.bg }]}>
+          <Ionicons name={privacyMeta.icon} size={10} color="#FFF" />
+          {!compact && <Text style={styles.typeBadgeText}>{privacyMeta.label}</Text>}
         </View>
         {unlocked && memories.length > 1 && (
           <View style={styles.countBadge}>
@@ -272,7 +275,16 @@ const styles = StyleSheet.create({
     left: 6,
     backgroundColor: 'rgba(74, 17, 25, 0.75)',
     borderRadius: 10,
-    padding: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  typeBadgeText: {
+    color: '#FFF',
+    fontSize: 9.5,
+    fontWeight: '800',
   },
   countBadge: {
     position: 'absolute',
