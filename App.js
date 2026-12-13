@@ -8,6 +8,7 @@ import {
   SafeAreaView,
   Platform,
   ActivityIndicator,
+  useWindowDimensions,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
@@ -71,6 +72,7 @@ export default function App() {
 }
 
 function MainApp() {
+  const { width: windowWidth } = useWindowDimensions();
   const [currentTab, setCurrentTab] = useState('feed'); // 'feed', 'create', 'inbox'
   const [capsulesList, setCapsulesList] = useState([]);
   const [currentUser, setCurrentUser] = useState(null);
@@ -358,7 +360,7 @@ function MainApp() {
   };
 
   const wrapForWeb = (node) => {
-    if (Platform.OS === 'web') {
+    if (Platform.OS === 'web' && windowWidth > 540) {
       return (
         <View style={styles.webBackdrop}>
           <View style={styles.phoneFrame}>
