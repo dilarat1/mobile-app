@@ -91,7 +91,9 @@ export default function FriendProfileModal({
 
   // Arkadaşın yalnızca Ana Akış'ta paylaştığı veya kullanıcının ortak olduğu kapsülleri göster
   const visibleCapsules = capsules.filter((c) => {
-    if (c.visibility === 'inbox' || c.isPublic === false) return false;
+    if (c.visibility === 'inbox' || c.visibility === 'self' || c.isPublic === false) {
+      return false;
+    }
     const isByFriend =
       (c.author?.id && friend.id && c.author.id === friend.id) ||
       (c.author?.name && friend.name && c.author.name === friend.name);

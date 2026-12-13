@@ -48,6 +48,7 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
   // 0. Hedef / Kapsül Türü Seçimi ('self' | 'inbox')
   const [destination, setDestination] = useState('self');
   const [selectedMood, setSelectedMood] = useState('');
+  const [isSecretInbox, setIsSecretInbox] = useState(true);
 
   // 1. Temel Bilgiler & Gerçek Arkadaş Etiketleme
   const [title, setTitle] = useState('');
@@ -665,6 +666,7 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
       !timeLockEnabled && !locationLockEnabled && !riddleLockEnabled;
 
     const isSelfCapsule = destination === 'self';
+    const finalVisibility = isSelfCapsule ? 'self' : isSecretInbox ? 'inbox' : 'shared';
     const collaboratorNames = isSelfCapsule ? [userName] : taggedUsers.map((u) => u.name);
     const collaboratorIds = isSelfCapsule
       ? [currentUser?.id || 'self']
@@ -684,10 +686,10 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
         avatar: userAvatar,
       },
       createdAt: todayStr,
-      visibility: destination, // 'self' | 'inbox'
-      isPublic: false,
+      visibility: finalVisibility, // 'self' | 'inbox' | 'shared'
+      isPublic: finalVisibility === 'shared',
       mood: isSelfCapsule ? selectedMood : '',
-      isGroup: !isSelfCapsule && (isGroup || collaboratorIds.length > 1),
+      isGroup: !isSelfCapsule && collaboratorIds.length > 1,
       collaborators: collaboratorNames,
       collaboratorIds: collaboratorIds,
       collaboratorCount: collaboratorIds.length,
@@ -920,11 +922,19 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
           ) : (
             <View style={[styles.switchRow, { borderTopWidth: 1, borderTopColor: '#EFE7DA', paddingTop: 10 }]}>
               <View style={styles.switchTextCol}>
-                <Text style={styles.switchTitle}>Özel Kapsül Alıcıları</Text>
+                <Text style={styles.switchTitle}>Gizli Gönder (Sadece Kutum'da)</Text>
                 <Text style={styles.switchSub}>
-                  Bu kapsül yalnızca senin ve seçtiğin arkadaşlarının Kutum sekmesinde görünür.
+                  {isSecretInbox
+                    ? "Profilinde ve ana ekranda gizli kalır; yalnızca seçtiğin kişilerin Kutum sekmesinde görünür."
+                    : "Profilinde ve Kapsüllerim'de ortak görünür (profiline girenler görebilir)."}
                 </Text>
               </View>
+              <Switch
+                value={isSecretInbox}
+                onValueChange={setIsSecretInbox}
+                trackColor={{ false: '#D4C6B6', true: colors.burgundy }}
+                thumbColor={isSecretInbox ? colors.parchment : '#F4F3F4'}
+              />
             </View>
           )}
 
