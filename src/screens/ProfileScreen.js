@@ -63,7 +63,6 @@ export default function ProfileScreen({
   const userCapsules = capsules.filter(
     (c) =>
       c.visibility !== 'inbox' &&
-      c.isPublic !== false &&
       (c.author?.id === currentUser?.id || c.author?.name === currentUser?.name)
   );
   const unlockedCount = userCapsules.filter((c) => c.isUnlocked).length;
