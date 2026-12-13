@@ -138,6 +138,13 @@ function MainApp() {
       };
     }
 
+    storageService.handleGoogleRedirectResult().then((res) => {
+      if (isMounted && res?.ok && res.user) {
+        setCurrentUser(res.user);
+        if (res.user.id) setFirebaseAuthUid(res.user.id);
+      }
+    });
+
     const unsubAuth = storageService.subscribeToAuthState(async (fbUser) => {
       if (!isMounted) return;
 

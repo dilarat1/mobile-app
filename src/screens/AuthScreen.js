@@ -548,7 +548,7 @@ export default function AuthScreen({ onAuthSuccess }) {
                 onPress={async () => {
                   clearMessages();
                   const res = await storageService.loginWithGoogleReal();
-                  if (res.ok) {
+                  if (res.ok && res.user) {
                     onAuthSuccess(res.user);
                   } else if (res.fallbackRequired) {
                     setMode('google');

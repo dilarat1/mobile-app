@@ -8,6 +8,8 @@ import {
   sendEmailVerification,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   onAuthStateChanged,
 } from 'firebase/auth';
 import {
@@ -503,48 +505,78 @@ export const storageService = {
     return { ok: true, user: found };
   },
 
-  // Gerçek Google OAuth (Web'de popup açar) veya manuel fallback
+  // Google OAuth dönüşünü (redirect sonrası) yakala ve kullanıcı kaydını tamamla
+  async _finalizeGoogleUser(gUser) {
+    if (!gUser) return { ok: false };
+    const userRef = doc(db, 'users', gUser.uid);
+    const existingSnap = await getDoc(userRef);
+
+    let userData;
+    if (existingSnap.exists()) {
+      userData = existingSnap.data();
+      if (!userData.username && userData.needsOnboarding === undefined) {
+        userData = { ...userData, needsOnboarding: true };
+        await setDoc(userRef, { needsOnboarding: true }, { merge: true });
+      }
+    } else {
+      userData = {
+        id: gUser.uid,
+        name: gUser.displayName || gUser.email.split('@')[0],
+        username: '',
+        needsOnboarding: true,
+        email: gUser.email.toLowerCase(),
+        phone: '',
+        isPrivateAccount: false,
+        method: 'google',
+        avatar:
+          gUser.photoURL ||
+          'https://ui-avatars.com/api/?name=' +
+            encodeURIComponent(gUser.displayName || 'User') +
+            '&background=731C28&color=FAF7F2',
+        createdAt: new Date().toISOString(),
+      };
+      await setDoc(userRef, userData);
+    }
+
+    await AsyncStorage.setItem(USER_PROFILE_KEY, JSON.stringify(userData));
+    return { ok: true, user: userData };
+  },
+
+  async handleGoogleRedirectResult() {
+    if (isFirebaseConfigured && auth && db && Platform.OS === 'web') {
+      try {
+        const result = await getRedirectResult(auth);
+        if (result?.user) {
+          return await this._finalizeGoogleUser(result.user);
+        }
+      } catch (err) {
+        console.warn('Google redirect result warning:', err.code || err.message);
+      }
+    }
+    return { ok: false };
+  },
+
+  // Gerçek Google OAuth (Web'de doğrudan Google hesabına yönlendirir)
   async loginWithGoogleReal() {
     if (isFirebaseConfigured && auth && db && Platform.OS === 'web') {
       try {
         const provider = new GoogleAuthProvider();
         provider.setCustomParameters({ prompt: 'select_account' });
-        const result = await signInWithPopup(auth, provider);
-        const gUser = result.user;
-        const userRef = doc(db, 'users', gUser.uid);
-        const existingSnap = await getDoc(userRef);
-
-        let userData;
-        if (existingSnap.exists()) {
-          userData = existingSnap.data();
-          if (!userData.username && userData.needsOnboarding === undefined) {
-            userData = { ...userData, needsOnboarding: true };
-            await setDoc(userRef, { needsOnboarding: true }, { merge: true });
-          }
-        } else {
-          userData = {
-            id: gUser.uid,
-            name: gUser.displayName || gUser.email.split('@')[0],
-            username: '',
-            needsOnboarding: true,
-            email: gUser.email.toLowerCase(),
-            phone: '',
-            isPrivateAccount: false,
-            method: 'google',
-            avatar:
-              gUser.photoURL ||
-              'https://ui-avatars.com/api/?name=' +
-                encodeURIComponent(gUser.displayName || 'User') +
-                '&background=731C28&color=FAF7F2',
-            createdAt: new Date().toISOString(),
-          };
-          await setDoc(userRef, userData);
-        }
-
-        await AsyncStorage.setItem(USER_PROFILE_KEY, JSON.stringify(userData));
-        return { ok: true, user: userData };
+        await signInWithRedirect(auth, provider);
+        return { ok: true, redirecting: true };
       } catch (err) {
-        return { ok: false, error: err.message || 'Google ile giriş iptal edildi.' };
+        // Redirect desteklenmezse popup fallback dene
+        if (err?.code === 'auth/operation-not-supported-in-this-environment') {
+          try {
+            const provider = new GoogleAuthProvider();
+            provider.setCustomParameters({ prompt: 'select_account' });
+            const result = await signInWithPopup(auth, provider);
+            return await this._finalizeGoogleUser(result.user);
+          } catch (popErr) {
+            return { ok: false, error: popErr.message || 'Google ile giriş iptal edildi.' };
+          }
+        }
+        return { ok: false, error: err.message || 'Google ile giriş yönlendirilemedi.' };
       }
     }
     return { ok: false, fallbackRequired: true };
