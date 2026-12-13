@@ -50,8 +50,11 @@ export function buildCapsuleEmailContent(capsule, recipientName = '') {
     });
   }
 
-  lines.push('');
-  lines.push(`Kapsülü görüntüle: ${getCapsuleWebUrl(capsule.id)}`);
+  const webUrl = getCapsuleWebUrl(capsule.id);
+  if (webUrl && !webUrl.includes('localhost') && !webUrl.includes('127.0.0.1')) {
+    lines.push('');
+    lines.push(`Kapsülü görüntüle: ${webUrl}`);
+  }
 
   return {
     subject: `TimeCapsule Açıldı: ${capsule.title || 'Anı Kapsülü'}`,

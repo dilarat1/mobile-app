@@ -17,6 +17,7 @@ import {
 import { colors } from '../theme/colors';
 import { Ionicons } from '@expo/vector-icons';
 import { buildCapsuleEmailContent } from '../utils/emailUtils';
+import { exportCapsuleHtml } from '../utils/exportCapsuleHtml';
 import { emailService } from '../services/emailService';
 import * as ImagePicker from 'expo-image-picker';
 import {
@@ -679,6 +680,22 @@ export default function CapsuleDetailModal({
                 fallbackTitle={capsule.title}
                 fallbackDescription={capsule.description}
               />
+
+              <TouchableOpacity
+                style={styles.emailActionBtn}
+                onPress={async () => {
+                  const res = await exportCapsuleHtml(capsule);
+                  if (res.ok) {
+                    setSuccessMsg(`"${res.fileName}" indirildi! Çift tıklayıp fotoğraf, ses ve videoları açabilirsin.`);
+                  } else {
+                    Alert.alert('İndirilemedi', res.error || 'Hatıra dosyası oluşturulamadı.');
+                  }
+                }}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="download-outline" size={16} color={colors.burgundy} />
+                <Text style={styles.emailActionBtnText}>Hatıra Dosyası İndir (Ses & Video Dahil)</Text>
+              </TouchableOpacity>
 
               <TouchableOpacity
                 style={styles.emailActionBtn}
