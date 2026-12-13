@@ -516,18 +516,16 @@ export const storageService = {
         let userData;
         if (existingSnap.exists()) {
           userData = existingSnap.data();
-          if (!userData.username) {
-            userData = {
-              ...userData,
-              username: generateDefaultUsername(userData.name || gUser.displayName, userData.email || gUser.email, gUser.uid),
-            };
-            await setDoc(userRef, { username: userData.username }, { merge: true });
+          if (!userData.username && userData.needsOnboarding === undefined) {
+            userData = { ...userData, needsOnboarding: true };
+            await setDoc(userRef, { needsOnboarding: true }, { merge: true });
           }
         } else {
           userData = {
             id: gUser.uid,
             name: gUser.displayName || gUser.email.split('@')[0],
-            username: generateDefaultUsername(gUser.displayName, gUser.email, gUser.uid),
+            username: '',
+            needsOnboarding: true,
             email: gUser.email.toLowerCase(),
             phone: '',
             isPrivateAccount: false,
@@ -849,6 +847,62 @@ export const storageService = {
 
     await AsyncStorage.setItem(USER_PROFILE_KEY, JSON.stringify(updatedUser));
     return { ok: true, user: updatedUser };
+  },
+
+  async completeOnboarding(currentUser, { name, username, phone, skipped }) {
+    if (!currentUser || !currentUser.id) {
+      return { ok: false, error: 'Aktif kullanıcı oturumu bulunamadı.' };
+    }
+    const uid = auth?.currentUser?.uid || currentUser.id;
+    let workingUser = { ...currentUser, id: uid };
+
+    if (!skipped) {
+      const cleanName = (name || '').trim();
+      if (cleanName && cleanName.length < 2) {
+        return { ok: false, error: 'Ad soyad en az 2 karakter olmalı.' };
+      }
+      if (cleanName) {
+        workingUser.name = cleanName;
+      }
+
+      if (username && username.trim()) {
+        const uRes = await this.updateUsername(workingUser, username.trim());
+        if (!uRes.ok) return uRes;
+        workingUser = uRes.user;
+      }
+
+      if (phone && phone.trim()) {
+        const pRes = await this.linkPhoneNumber(workingUser, phone.trim());
+        if (!pRes.ok) return pRes;
+        workingUser = pRes.user;
+      }
+    }
+
+    if (!workingUser.username) {
+      workingUser.username = generateDefaultUsername(
+        workingUser.name,
+        workingUser.email,
+        uid
+      );
+    }
+
+    const finalUser = {
+      ...workingUser,
+      needsOnboarding: false,
+      updatedAt: new Date().toISOString(),
+    };
+
+    if (isFirebaseConfigured && db) {
+      try {
+        await setDoc(doc(db, 'users', uid), finalUser, { merge: true });
+        this._syncPublicUserInFriendships(uid, finalUser);
+      } catch (err) {
+        return { ok: false, error: 'Bilgiler kaydedilemedi: ' + (err.message || '') };
+      }
+    }
+
+    await AsyncStorage.setItem(USER_PROFILE_KEY, JSON.stringify(finalUser));
+    return { ok: true, user: finalUser };
   },
 
   _publicUsersMap: {},

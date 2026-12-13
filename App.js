@@ -25,6 +25,7 @@ import ProfileScreen from './src/screens/ProfileScreen';
 import FriendProfileModal from './src/screens/FriendProfileModal';
 import NotificationsModal, { buildNotifications } from './src/screens/NotificationsModal';
 import CapsuleDetailModal from './src/screens/CapsuleDetailModal';
+import OnboardingModal from './src/screens/OnboardingModal';
 import GinghamHeader from './src/components/GinghamHeader';
 
 class ErrorBoundary extends React.Component {
@@ -676,6 +677,13 @@ function MainApp() {
           onSelectFriend={(person) => setSelectedFriendProfile(person)}
         />
       )}
+
+      {/* GOOGLE İLE İLK GİRİŞ SONRASI HESAP TAMAMLAMA MODALI */}
+      <OnboardingModal
+        visible={Boolean(currentUser?.needsOnboarding)}
+        currentUser={currentUser}
+        onCompleted={(updatedUser) => setCurrentUser(updatedUser)}
+      />
 
       {/* DETAY VE SCRAPBOOK AÇILIŞ MODALI */}
       {liveSelectedCapsule && (
