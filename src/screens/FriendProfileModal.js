@@ -11,9 +11,17 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { colors } from '../theme/colors';
 import { storageService } from '../services/storageService';
 import CapsuleCard from '../components/CapsuleCard';
+import CapsuleGridTile from '../components/CapsuleGridTile';
+
+const VIEW_OPTIONS = [
+  { cols: 1, icon: 'square-outline' },
+  { cols: 2, icon: 'grid-outline' },
+  { cols: 3, icon: 'apps-outline' },
+];
 
 export default function FriendProfileModal({
   visible,
@@ -33,6 +41,21 @@ export default function FriendProfileModal({
   const [friendConnections, setFriendConnections] = useState([]);
   const [isLoadingFriends, setIsLoadingFriends] = useState(false);
   const [actionMsg, setActionMsg] = useState('');
+  const [columns, setColumns] = useState(2);
+
+  useEffect(() => {
+    AsyncStorage.getItem('@timecapsule_view_mode_v1')
+      .then((v) => {
+        const n = Number(v);
+        if ([1, 2, 3].includes(n)) setColumns(n);
+      })
+      .catch(() => {});
+  }, [visible]);
+
+  const changeColumns = (n) => {
+    setColumns(n);
+    AsyncStorage.setItem('@timecapsule_view_mode_v1', String(n)).catch(() => {});
+  };
 
   const isSelf = Boolean(friend?.id && currentUser?.id && friend.id === currentUser.id);
   const isFriendWithMe =
@@ -235,21 +258,70 @@ export default function FriendProfileModal({
                 <Ionicons name="hourglass-outline" size={30} color={colors.burgundy} />
                 <Text style={styles.emptyTitle}>Henüz Paylaşılan Kapsül Yok</Text>
                 <Text style={styles.emptySub}>
-                  Bu kullanıcı henüz Ana Akış'ta bir zaman kapsülü paylaşmamış.
+                  Bu kullanıcının henüz paylaştığı bir zaman kapsülü yok.
                 </Text>
               </View>
             ) : (
-              visibleCapsules.map((cap) => (
-                <View key={cap.id} style={styles.cardWrap}>
-                  <CapsuleCard
-                    capsule={cap}
-                    currentUser={currentUser}
-                    onPressCard={() => onSelectCapsule && onSelectCapsule(cap)}
-                    onUnlockSuccess={onUnlockCapsule}
-                    onDelete={onDeleteCapsule}
-                  />
+              <>
+                <View style={styles.gridHeaderRow}>
+                  <Text style={styles.gridHeaderText}>
+                    Kapsüller ({visibleCapsules.length})
+                  </Text>
+                  <View style={styles.viewToggle}>
+                    {VIEW_OPTIONS.map((opt) => {
+                      const active = columns === opt.cols;
+                      return (
+                        <TouchableOpacity
+                          key={opt.cols}
+                          style={[styles.viewBtn, active && styles.viewBtnActive]}
+                          onPress={() => changeColumns(opt.cols)}
+                          hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                        >
+                          <Ionicons
+                            name={opt.icon}
+                            size={14}
+                            color={active ? '#FFFFFF' : colors.textSecondary}
+                          />
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
                 </View>
-              ))
+
+                {columns === 1 ? (
+                  visibleCapsules.map((cap) => (
+                    <View key={cap.id} style={styles.cardWrap}>
+                      <CapsuleCard
+                        capsule={cap}
+                        currentUser={currentUser}
+                        onPressCard={() => onSelectCapsule && onSelectCapsule(cap)}
+                        onUnlockSuccess={onUnlockCapsule}
+                        onDelete={onDeleteCapsule}
+                      />
+                    </View>
+                  ))
+                ) : (
+                  <View
+                    style={[
+                      styles.gridContainer,
+                      { paddingHorizontal: columns >= 3 ? 9 : 11 },
+                    ]}
+                  >
+                    {visibleCapsules.map((cap) => (
+                      <View
+                        key={cap.id}
+                        style={{ width: columns === 3 ? '33.333%' : '50%' }}
+                      >
+                        <CapsuleGridTile
+                          capsule={cap}
+                          columns={columns}
+                          onPress={() => onSelectCapsule && onSelectCapsule(cap)}
+                        />
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </>
             )}
           </>
         )}
@@ -635,5 +707,40 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     textAlign: 'center',
     lineHeight: 16,
+  },
+  gridHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    marginBottom: 8,
+  },
+  gridHeaderText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: colors.burgundyDark,
+  },
+  viewToggle: {
+    flexDirection: 'row',
+    backgroundColor: '#FFFDF8',
+    borderWidth: 1,
+    borderColor: '#E8D9C5',
+    borderRadius: 14,
+    padding: 2,
+    gap: 2,
+  },
+  viewBtn: {
+    width: 26,
+    height: 24,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  viewBtnActive: {
+    backgroundColor: colors.burgundy,
+  },
+  gridContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
   },
 });
