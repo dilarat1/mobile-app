@@ -771,6 +771,36 @@ export const storageService = {
     return { ok: true, user: updatedUser };
   },
 
+  async updateProfileAvatar(currentUser, avatarUri) {
+    if (!currentUser || !currentUser.id) {
+      return { ok: false, error: 'Aktif kullanıcı oturumu bulunamadı.' };
+    }
+    const uid = auth?.currentUser?.uid || currentUser.id;
+    const fallbackAvatar =
+      'https://ui-avatars.com/api/?name=' +
+      encodeURIComponent(currentUser.name || 'User') +
+      '&background=731C28&color=FAF7F2';
+    const nextAvatar = avatarUri || fallbackAvatar;
+    const updatedUser = {
+      ...currentUser,
+      id: uid,
+      avatar: nextAvatar,
+      updatedAt: new Date().toISOString(),
+    };
+
+    if (isFirebaseConfigured && db) {
+      try {
+        await setDoc(doc(db, 'users', uid), updatedUser, { merge: true });
+        this._syncPublicUserInFriendships(uid, updatedUser);
+      } catch (err) {
+        return { ok: false, error: 'Profil fotoğrafı kaydedilemedi: ' + (err.message || '') };
+      }
+    }
+
+    await AsyncStorage.setItem(USER_PROFILE_KEY, JSON.stringify(updatedUser));
+    return { ok: true, user: updatedUser };
+  },
+
   _publicUsersMap: {},
 
   async _syncPublicUserInFriendships(uid, updatedUser) {

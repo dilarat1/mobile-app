@@ -13,8 +13,10 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as ImagePicker from 'expo-image-picker';
 import { colors } from '../theme/colors';
 import { storageService } from '../services/storageService';
+import { toPersistentImageUri } from '../utils/mediaUtils';
 import GinghamHeader from '../components/GinghamHeader';
 import CapsuleGridTile from '../components/CapsuleGridTile';
 import CapsuleCard from '../components/CapsuleCard';
@@ -57,6 +59,7 @@ export default function ProfileScreen({
   const [nameInput, setNameInput] = useState(currentUser?.name || '');
   const [bioInput, setBioInput] = useState(currentUser?.bio || '');
   const [isSavingBio, setIsSavingBio] = useState(false);
+  const [isSavingAvatar, setIsSavingAvatar] = useState(false);
 
   const [usernameInput, setUsernameInput] = useState(currentUser?.username || '');
   const [isEditingUsername, setIsEditingUsername] = useState(!currentUser?.username);
@@ -115,6 +118,45 @@ export default function ProfileScreen({
       setFeedback({ type: 'success', text: 'Profil bilgilerin güncellendi.' });
     } finally {
       setIsSavingBio(false);
+    }
+  };
+
+  const handlePickAvatar = async () => {
+    setFeedback({ type: '', text: '' });
+    try {
+      if (Platform.OS !== 'web') {
+        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!perm.granted) {
+          setFeedback({ type: 'error', text: 'Fotoğraf seçmek için galeri izni gerekiyor.' });
+          return;
+        }
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.45,
+        base64: true,
+      });
+      if (result.canceled || !result.assets?.[0]) return;
+
+      setIsSavingAvatar(true);
+      const persistentUri = await toPersistentImageUri(result.assets[0]);
+      if (!persistentUri) {
+        setFeedback({ type: 'error', text: 'Fotoğraf işlenemedi.' });
+        return;
+      }
+      const res = await storageService.updateProfileAvatar(currentUser, persistentUri);
+      if (!res.ok) {
+        setFeedback({ type: 'error', text: res.error || 'Fotoğraf kaydedilemedi.' });
+        return;
+      }
+      if (onUserUpdated) onUserUpdated(res.user);
+      setFeedback({ type: 'success', text: 'Profil fotoğrafın güncellendi!' });
+    } catch (e) {
+      setFeedback({ type: 'error', text: 'Fotoğraf seçilemedi: ' + (e?.message || '') });
+    } finally {
+      setIsSavingAvatar(false);
     }
   };
 
@@ -224,16 +266,30 @@ export default function ProfileScreen({
             </Text>
           </TouchableOpacity>
 
-          <Image
-            source={{
-              uri:
-                currentUser?.avatar ||
-                'https://ui-avatars.com/api/?name=' +
-                  encodeURIComponent(currentUser?.name || 'User') +
-                  '&background=731C28&color=FAF7F2',
-            }}
-            style={styles.avatar}
-          />
+          <TouchableOpacity
+            onPress={handlePickAvatar}
+            disabled={isSavingAvatar}
+            activeOpacity={0.85}
+            style={{ position: 'relative', marginBottom: 8 }}
+          >
+            <Image
+              source={{
+                uri:
+                  currentUser?.avatar ||
+                  'https://ui-avatars.com/api/?name=' +
+                    encodeURIComponent(currentUser?.name || 'User') +
+                    '&background=731C28&color=FAF7F2',
+              }}
+              style={[styles.avatar, { marginBottom: 0 }]}
+            />
+            <View style={styles.avatarCamBadge}>
+              {isSavingAvatar ? (
+                <ActivityIndicator size="small" color="#FFF" />
+              ) : (
+                <Ionicons name="camera" size={13} color="#FFF" />
+              )}
+            </View>
+          </TouchableOpacity>
           <Text style={styles.userName}>{currentUser?.name || 'Kullanıcı'}</Text>
           <Text style={styles.userHandle}>
             {currentUser?.username ? `@${currentUser.username}` : '@kullaniciadi_belirlenmedi'}
@@ -244,9 +300,55 @@ export default function ProfileScreen({
               : 'Zaman kapsülleriyle anılarını mühürleyen TimeCapsule üyesi'}
           </Text>
 
-          {/* Ad Soyad & Bio Düzenleme Formu */}
+          {/* Ad Soyad, Fotoğraf & Bio Düzenleme Formu */}
           {isEditingBio && (
             <View style={styles.bioEditBox}>
+              <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+                <TouchableOpacity
+                  style={{
+                    flex: 1,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 6,
+                    paddingVertical: 9,
+                    borderRadius: 10,
+                    borderWidth: 1,
+                    borderStyle: 'dashed',
+                    borderColor: colors.burgundy,
+                    backgroundColor: '#FFFDF8',
+                  }}
+                  onPress={handlePickAvatar}
+                  disabled={isSavingAvatar}
+                >
+                  <Ionicons name="camera-outline" size={16} color={colors.burgundy} />
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: colors.burgundy }}>
+                    {isSavingAvatar ? 'Yükleniyor...' : 'Profil Fotoğrafı Seç'}
+                  </Text>
+                </TouchableOpacity>
+                {currentUser?.avatar && !String(currentUser.avatar).includes('ui-avatars.com') && (
+                  <TouchableOpacity
+                    style={{
+                      paddingHorizontal: 10,
+                      justifyContent: 'center',
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      borderColor: '#E8D9C5',
+                      backgroundColor: '#FFF',
+                    }}
+                    onPress={async () => {
+                      const res = await storageService.updateProfileAvatar(currentUser, '');
+                      if (res.ok && onUserUpdated) {
+                        onUserUpdated(res.user);
+                        setFeedback({ type: 'success', text: 'Profil fotoğrafı kaldırıldı.' });
+                      }
+                    }}
+                  >
+                    <Ionicons name="trash-outline" size={16} color={colors.burgundy} />
+                  </TouchableOpacity>
+                )}
+              </View>
+
               <Text style={styles.inputLabel}>Ad Soyad</Text>
               <TextInput
                 style={styles.textInput}
@@ -734,6 +836,19 @@ const styles = StyleSheet.create({
     borderColor: colors.burgundy,
     marginTop: 6,
     marginBottom: 8,
+  },
+  avatarCamBadge: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: colors.burgundy,
+    borderWidth: 2,
+    borderColor: '#FFFDF8',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   userName: {
     fontSize: 18,
