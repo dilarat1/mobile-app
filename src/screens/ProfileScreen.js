@@ -17,6 +17,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { colors } from '../theme/colors';
 import { storageService } from '../services/storageService';
 import { toPersistentImageUri } from '../utils/mediaUtils';
+import { PRESET_AVATARS } from '../constants/avatars';
 import GinghamHeader from '../components/GinghamHeader';
 import CapsuleGridTile from '../components/CapsuleGridTile';
 import CapsuleCard from '../components/CapsuleCard';
@@ -348,6 +349,59 @@ export default function ProfileScreen({
                   </TouchableOpacity>
                 )}
               </View>
+
+              <Text style={styles.inputLabel}>Veya Hazır Avatar Seç (10 Çeşit)</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: 8, paddingVertical: 4, marginBottom: 8 }}
+              >
+                {PRESET_AVATARS.map((av) => {
+                  const isSelected = currentUser?.avatar === av.uri;
+                  return (
+                    <TouchableOpacity
+                      key={av.id}
+                      onPress={async () => {
+                        setIsSavingAvatar(true);
+                        try {
+                          const res = await storageService.updateProfileAvatar(currentUser, av.uri);
+                          if (res.ok && onUserUpdated) {
+                            onUserUpdated(res.user);
+                            setFeedback({ type: 'success', text: `${av.label} avatarı seçildi!` });
+                          }
+                        } finally {
+                          setIsSavingAvatar(false);
+                        }
+                      }}
+                      style={{ alignItems: 'center', width: 52 }}
+                      disabled={isSavingAvatar}
+                    >
+                      <Image
+                        source={{ uri: av.uri }}
+                        style={{
+                          width: 44,
+                          height: 44,
+                          borderRadius: 22,
+                          borderWidth: isSelected ? 2.5 : 1,
+                          borderColor: isSelected ? colors.burgundy : '#D8C4A8',
+                          backgroundColor: '#FAF7F2',
+                        }}
+                      />
+                      <Text
+                        style={{
+                          fontSize: 10,
+                          marginTop: 2,
+                          fontWeight: isSelected ? '800' : '600',
+                          color: isSelected ? colors.burgundy : colors.textSecondary,
+                        }}
+                        numberOfLines={1}
+                      >
+                        {av.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
 
               <Text style={styles.inputLabel}>Ad Soyad</Text>
               <TextInput
