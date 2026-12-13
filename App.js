@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   View,
   Text,
@@ -84,6 +85,7 @@ function MainApp() {
   const [selectedFriendProfile, setSelectedFriendProfile] = useState(null);
   const [showNotifications, setShowNotifications] = useState(false);
   const [readNotificationIds, setReadNotificationIds] = useState([]);
+  const sentEmailIdsRef = useRef(new Set());
   const [pendingCapsuleId, setPendingCapsuleId] = useState(() => {
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       try {
@@ -263,14 +265,28 @@ function MainApp() {
       emailService.isConfigured() &&
       target &&
       !target.unlockEmailSent &&
+      !sentEmailIdsRef.current.has(capsuleId) &&
       currentUser?.email
     ) {
+      sentEmailIdsRef.current.add(capsuleId);
       const res = await emailService.sendUnlockedCapsuleEmail({
         toEmail: currentUser.email,
         toName: currentUser.name,
         capsule: { ...target, isUnlocked: true },
       });
       if (res.ok) {
+        try {
+          const prevRaw = await AsyncStorage.getItem('@timecapsule_sent_emails_v1');
+          const prevArr = prevRaw ? JSON.parse(prevRaw) : [];
+          if (!prevArr.includes(capsuleId)) {
+            await AsyncStorage.setItem(
+              '@timecapsule_sent_emails_v1',
+              JSON.stringify([...prevArr, capsuleId])
+            );
+          }
+        } catch (e) {
+          // ignore
+        }
         const marked = await storageService.updateCapsule(
           capsuleId,
           { unlockEmailSent: true, unlockEmailSentAt: new Date().toISOString() },
@@ -424,38 +440,80 @@ function MainApp() {
     }
   }, [pendingCapsuleId, currentUser, liveCapsulesList]);
 
-  // EmailJS yapılandırılmışsa vakti gelen/açılan kapsüller için otomatik e-posta gönder
+  // EmailJS yapılandırılmışsa vakti gelen/açılan kapsüller için otomatik e-posta gönder (kapsül başına en fazla 1 kez)
   useEffect(() => {
     if (!emailService.isConfigured() || !currentUser?.email || liveCapsulesList.length === 0) {
       return;
     }
-    const uid = currentUser.id;
-    const dueCapsules = liveCapsulesList.filter((cap) => {
-      if (cap.unlockEmailSent) return false;
-      const isMine =
-        cap.author?.id === uid ||
-        (Array.isArray(cap.collaboratorIds) && cap.collaboratorIds.includes(uid));
-      if (!isMine) return false;
-      const timeDue = cap.locks?.time?.enabled && isTimeReached(cap.locks.time);
-      return cap.isUnlocked || timeDue;
-    });
 
-    if (dueCapsules.length === 0) return;
+    let cancelled = false;
 
-    dueCapsules.forEach(async (cap) => {
-      const res = await emailService.sendUnlockedCapsuleEmail({
-        toEmail: currentUser.email,
-        toName: currentUser.name,
-        capsule: cap,
-      });
-      if (res.ok) {
-        await storageService.updateCapsule(
-          cap.id,
-          { unlockEmailSent: true, unlockEmailSentAt: new Date().toISOString() },
-          capsulesList
-        );
+    async function checkAndSendDueEmails() {
+      try {
+        const storedRaw = await AsyncStorage.getItem('@timecapsule_sent_emails_v1');
+        if (storedRaw) {
+          const storedIds = JSON.parse(storedRaw);
+          if (Array.isArray(storedIds)) {
+            storedIds.forEach((id) => sentEmailIdsRef.current.add(id));
+          }
+        }
+      } catch (e) {
+        // ignore
       }
-    });
+
+      if (cancelled) return;
+
+      const uid = currentUser.id;
+      const dueCapsules = liveCapsulesList.filter((cap) => {
+        if (!cap?.id || cap.unlockEmailSent || sentEmailIdsRef.current.has(cap.id)) {
+          return false;
+        }
+        const isMine =
+          cap.author?.id === uid ||
+          (Array.isArray(cap.collaboratorIds) && cap.collaboratorIds.includes(uid));
+        if (!isMine) return false;
+        const timeDue = cap.locks?.time?.enabled && isTimeReached(cap.locks.time);
+        return cap.isUnlocked || timeDue;
+      });
+
+      if (dueCapsules.length === 0) return;
+
+      // Çift gönderimi kesin önlemek için gönderimden ÖNCE kilitle
+      dueCapsules.forEach((cap) => sentEmailIdsRef.current.add(cap.id));
+      try {
+        await AsyncStorage.setItem(
+          '@timecapsule_sent_emails_v1',
+          JSON.stringify(Array.from(sentEmailIdsRef.current))
+        );
+      } catch (e) {
+        // ignore
+      }
+
+      for (const cap of dueCapsules) {
+        if (cancelled) break;
+        const res = await emailService.sendUnlockedCapsuleEmail({
+          toEmail: currentUser.email,
+          toName: currentUser.name,
+          capsule: cap,
+        });
+        if (res.ok) {
+          const updated = await storageService.updateCapsule(
+            cap.id,
+            { unlockEmailSent: true, unlockEmailSentAt: new Date().toISOString() },
+            capsulesList
+          );
+          if (!cancelled) {
+            setCapsulesList(updated);
+          }
+        }
+      }
+    }
+
+    checkAndSendDueEmails();
+
+    return () => {
+      cancelled = true;
+    };
   }, [liveCapsulesList, currentUser]);
 
   if (isLoading) {
