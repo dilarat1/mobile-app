@@ -34,21 +34,31 @@ export function buildCapsuleEmailContent(capsule, recipientName = '') {
   const memories = Array.isArray(capsule.memories) ? capsule.memories : [];
   if (memories.length > 0) {
     lines.push('');
-    lines.push('--- Kapsül İçindeki Anılar ---');
+    lines.push('Kapsülün İçinden:');
     memories.forEach((mem, idx) => {
       const authorPart = mem.author ? ` (${mem.author})` : '';
       if (mem.type === 'postit') {
-        lines.push(`${idx + 1}. Not${authorPart}: ${mem.content || ''}`);
+        lines.push(`• Not${authorPart}: "${mem.content || ''}"`);
       } else if (mem.type === 'polaroid') {
-        lines.push(`${idx + 1}. Fotoğraf${authorPart}: ${mem.caption || 'Anı fotoğrafı'}`);
+        const photoUrl =
+          mem.image && String(mem.image).startsWith('http') ? ` — ${mem.image}` : '';
+        lines.push(`• Fotoğraf${authorPart}: ${mem.caption || 'Anı fotoğrafı'}${photoUrl}`);
       } else if (mem.type === 'cassette') {
-        const extra = mem.externalUrl ? ` — ${mem.externalUrl}` : '';
-        lines.push(`${idx + 1}. Ses / Şarkı${authorPart}: ${mem.title || 'Ses kaydı'}${extra}`);
+        const link =
+          mem.externalUrl ||
+          (mem.audioUri && String(mem.audioUri).startsWith('http') ? mem.audioUri : '');
+        const extra = link ? `\n  Dinlemek için: ${link}` : '';
+        lines.push(`• Ses / Şarkı${authorPart}: ${mem.title || 'Ses kaydı'}${extra}`);
       } else if (mem.type === 'video') {
-        lines.push(`${idx + 1}. Video${authorPart}: ${mem.caption || 'Video anısı'}`);
+        lines.push(`• Video${authorPart}: ${mem.caption || 'Video anısı'}`);
       }
     });
   }
+
+  lines.push('');
+  lines.push(
+    'Not: Fotoğraf, ses kaydı ve videoları tek dosyada açmak için TimeCapsule içinde "Hatıra Dosyası İndir" butonunu kullanabilirsin.'
+  );
 
   const webUrl = getCapsuleWebUrl(capsule.id);
   if (webUrl && !webUrl.includes('localhost') && !webUrl.includes('127.0.0.1')) {
