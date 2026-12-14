@@ -379,6 +379,48 @@ export default function FriendsScreen({
           </View>
         )}
       </ScrollView>
+
+      {/* Arkadaş Çıkarma Onay Modalı */}
+      <Modal
+        visible={!!friendToRemove}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setFriendToRemove(null)}
+      >
+        <View style={styles.confirmBackdrop}>
+          <View style={styles.confirmCard}>
+            {friendToRemove?.avatar ? (
+              <Image source={{ uri: friendToRemove.avatar }} style={styles.confirmAvatar} />
+            ) : null}
+            <Text style={styles.confirmTitle}>
+              {friendToRemove?.name} Arkadaşlıktan Çıkarılsın mı?
+            </Text>
+            <Text style={styles.confirmDesc}>
+              Bu kişiyi arkadaşlarından çıkarırsan, özellikle hesabı gizliyse kapsüllerini görebilmek için yeniden arkadaşlık isteği göndermen gerekebilir.
+            </Text>
+            <TouchableOpacity
+              style={styles.confirmRemoveBtn}
+              onPress={async () => {
+                const target = friendToRemove;
+                setFriendToRemove(null);
+                if (target?.friendshipId) {
+                  await handleRespond(target.friendshipId, false);
+                }
+              }}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.confirmRemoveText}>Arkadaşlıktan Çıkar</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.confirmCancelBtn}
+              onPress={() => setFriendToRemove(null)}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.confirmCancelText}>Vazgeç</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
