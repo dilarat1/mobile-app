@@ -1,5 +1,73 @@
+import { Platform } from 'react-native';
 import * as Location from 'expo-location';
 import { calculateDistanceMeters } from './locationUtils';
+
+function getWebPosition(options) {
+  return new Promise((resolve, reject) => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      reject(new Error('Tarayıcı konum servisini desteklemiyor.'));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(resolve, reject, options);
+  });
+}
+
+// Web ve mobilde güvenilir anlık konum alma
+export async function getCurrentCoords() {
+  if (Platform.OS === 'web') {
+    try {
+      const pos = await getWebPosition({
+        enableHighAccuracy: false,
+        timeout: 12000,
+        maximumAge: 60000,
+      });
+      return { ok: true, coords: pos.coords };
+    } catch (err) {
+      if (err?.code === 1) {
+        return {
+          ok: false,
+          msg: 'Tarayıcı konum izni kapalı. Adres çubuğunun solundaki kilit/konum ikonundan izin ver.',
+        };
+      }
+      // İlk deneme başarısızsa yüksek doğrulukla bir kez daha dene
+      try {
+        const pos = await getWebPosition({
+          enableHighAccuracy: true,
+          timeout: 12000,
+          maximumAge: 60000,
+        });
+        return { ok: true, coords: pos.coords };
+      } catch (err2) {
+        return {
+          ok: false,
+          msg:
+            err2?.code === 1
+              ? 'Tarayıcı konum izni kapalı. Adres çubuğundan konum iznini aç.'
+              : 'Anlık konum alınamadı. Cihazının konum servislerinin (GPS) açık olduğundan emin ol.',
+        };
+      }
+    }
+  }
+
+  try {
+    const { status } = await Location.requestForegroundPermissionsAsync();
+    if (status !== 'granted') {
+      return {
+        ok: false,
+        msg: 'Konum izni verilmedi. Lütfen telefon ayarlarından konum iznini aç.',
+      };
+    }
+    const pos = await Location.getCurrentPositionAsync({
+      accuracy: Location.Accuracy.Balanced,
+    });
+    return { ok: true, coords: pos.coords };
+  } catch (err) {
+    return {
+      ok: false,
+      msg: 'Anlık konumun alınamadı. Lütfen cihazının konum servisini kontrol et.',
+    };
+  }
+}
 
 // Zaman kilidinin açılış vaktinin gelip gelmediğini kontrol eder
 export function isTimeReached(timeLock) {
@@ -66,17 +134,11 @@ export async function checkLocationLock(locationLock, currentUser) {
   }
 
   try {
-    const { status } = await Location.requestForegroundPermissionsAsync();
-    if (status !== 'granted') {
-      return {
-        ok: false,
-        msg: 'Konum izni verilmedi. Lütfen tarayıcı/telefon konum iznini aç.',
-      };
+    const locRes = await getCurrentCoords();
+    if (!locRes.ok) {
+      return { ok: false, msg: locRes.msg };
     }
-
-    const pos = await Location.getCurrentPositionAsync({
-      accuracy: Location.Accuracy.Balanced,
-    });
+    const pos = { coords: locRes.coords };
 
     const distance = calculateDistanceMeters(
       pos.coords.latitude,

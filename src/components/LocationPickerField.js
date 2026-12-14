@@ -12,6 +12,8 @@ import * as Location from 'expo-location';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 
+import { getCurrentCoords } from '../utils/lockUtils';
+
 export default function LocationPickerField({ selectedLocation, onSelectLocation }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [results, setResults] = useState([]);
@@ -71,17 +73,14 @@ export default function LocationPickerField({ selectedLocation, onSelectLocation
     setErrorMsg('');
     setIsGettingGps(true);
     try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') {
-        setErrorMsg('Konum izni verilmedi. Lütfen tarayıcı/telefon ayarlarından izin ver.');
+      const locRes = await getCurrentCoords();
+      if (!locRes.ok) {
+        setErrorMsg(locRes.msg || 'Konum izni verilmedi.');
         return;
       }
 
-      const pos = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
-      });
-      const lat = pos.coords.latitude;
-      const lon = pos.coords.longitude;
+      const lat = locRes.coords.latitude;
+      const lon = locRes.coords.longitude;
 
       // Koordinattan açık adres bul
       let placeName = `Konum (${lat.toFixed(4)}, ${lon.toFixed(4)})`;
