@@ -26,6 +26,7 @@ import GinghamHeader from '../components/GinghamHeader';
 import DatePickerField from '../components/DatePickerField';
 import LocationPickerField from '../components/LocationPickerField';
 import CassettePlayer from '../components/CassettePlayer';
+import CameraCaptureModal from '../components/CameraCaptureModal';
 import {
   toPersistentImageUri,
   fileToDataUrl,
@@ -130,6 +131,36 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
   // Form hata ve gönderim durumu
   const [formError, setFormError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showCameraModal, setShowCameraModal] = useState(false);
+
+  // Anlık kamera ile fotoğraf çekme (Web'de canlı kamera modalı, mobilde native kamera)
+  const handleTakePhoto = async () => {
+    setFormError('');
+    if (Platform.OS === 'web') {
+      setShowCameraModal(true);
+      return;
+    }
+    try {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('Kamera İzni', 'Fotoğraf çekmek için kamera iznine ihtiyaç var.');
+        return;
+      }
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ['images'],
+        base64: true,
+        quality: 0.4,
+      });
+      if (!result.canceled && result.assets?.[0]) {
+        const persistentUri = await toPersistentImageUri(result.assets[0]);
+        if (persistentUri) {
+          setPickedImages((prev) => [...prev, persistentUri]);
+        }
+      }
+    } catch (err) {
+      Alert.alert('Hata', 'Kamera açılırken bir sorun oluştu.');
+    }
+  };
 
   // Galeriden fotoğraf seçme (Çoklu seçim + kalıcı Base64 dönüşümü)
   const handlePickImage = async () => {
@@ -1451,14 +1482,26 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
 
           {memoryType === 'polaroid' && (
             <View style={styles.memoryFormBox}>
-              <TouchableOpacity style={styles.pickPhotoBtn} onPress={handlePickImage}>
-                <Ionicons name="image-outline" size={16} color={colors.burgundy} />
-                <Text style={styles.pickPhotoBtnText}>
-                  {pickedImages.length > 0
-                    ? `Yeni Fotoğraf Ekle (Seçilen: ${pickedImages.length})`
-                    : 'Galeriden Fotoğraf Seç (Çoklu Seçilebilir)'}
-                </Text>
-              </TouchableOpacity>
+              <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+                <TouchableOpacity
+                  style={[styles.pickPhotoBtn, { flex: 1, marginBottom: 0 }]}
+                  onPress={handleTakePhoto}
+                >
+                  <Ionicons name="camera-outline" size={16} color={colors.burgundy} />
+                  <Text style={styles.pickPhotoBtnText}>Fotoğraf Çek</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.pickPhotoBtn, { flex: 1, marginBottom: 0 }]}
+                  onPress={handlePickImage}
+                >
+                  <Ionicons name="image-outline" size={16} color={colors.burgundy} />
+                  <Text style={styles.pickPhotoBtnText}>
+                    {pickedImages.length > 0
+                      ? `Galeri (${pickedImages.length})`
+                      : 'Galeriden Seç'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
 
               {pickedImages.length > 0 && (
                 <View style={styles.multiPhotosRow}>
@@ -1849,6 +1892,12 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
 
         <View style={{ height: 40 }} />
       </ScrollView>
+
+      <CameraCaptureModal
+        visible={showCameraModal}
+        onCapture={(dataUrl) => setPickedImages((prev) => [...prev, dataUrl])}
+        onClose={() => setShowCameraModal(false)}
+      />
     </View>
   );
 }
