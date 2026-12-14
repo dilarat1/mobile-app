@@ -393,44 +393,41 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
     setSongSearchQuery('');
   };
 
-  // Gerçek hesabı olan arkadaş arama ve etiketleme
+  // Yalnızca gerçek arkadaşların arasından arama ve etiketleme
   const handleAddFriend = async () => {
     setFriendError('');
     const trimmed = friendQuery.trim();
     if (!trimmed) return;
 
-    setIsSearchingFriend(true);
-    try {
-      const res = await storageService.findRegisteredUser(trimmed);
-      if (!res.found || !res.user) {
-        setFriendError(
-          'Bu bilgiyle kayıtlı bir hesap bulunamadı. Sadece uygulamada hesabı olan kişileri etiketleyebilirsin.'
-        );
-        return;
-      }
+    const norm = trimmed.replace(/^@+/, '').toLocaleLowerCase('tr-TR');
+    const matchedFriend = friends.find((f) => {
+      const uname = (f.username || '').toLocaleLowerCase('tr-TR');
+      const fullName = (f.name || '').toLocaleLowerCase('tr-TR');
+      return (uname && uname.includes(norm)) || (fullName && fullName.includes(norm));
+    });
 
-      const alreadyTagged = taggedUsers.some(
-        (u) =>
-          (u.id && u.id === res.user.id) ||
-          (u.email && res.user.email && u.email === res.user.email)
+    if (!matchedFriend) {
+      setFriendError(
+        'Arkadaşların arasında böyle biri yok. Önce Arkadaşlar sekmesinden arkadaş olarak ekleyebilirsin.'
       );
-      if (alreadyTagged) {
-        setFriendError('Bu kişi zaten etiketlendi.');
-        return;
-      }
-
-      setTaggedUsers([
-        ...taggedUsers,
-        {
-          id: res.user.id,
-          name: res.user.name,
-          username: res.user.username || '',
-        },
-      ]);
-      setFriendQuery('');
-    } finally {
-      setIsSearchingFriend(false);
+      return;
     }
+
+    const alreadyTagged = taggedUsers.some((u) => u.id && u.id === matchedFriend.id);
+    if (alreadyTagged) {
+      setFriendError('Bu arkadaşın zaten etiketlendi.');
+      return;
+    }
+
+    setTaggedUsers([
+      ...taggedUsers,
+      {
+        id: matchedFriend.id,
+        name: matchedFriend.name,
+        username: matchedFriend.username || '',
+      },
+    ]);
+    setFriendQuery('');
   };
 
   const handleToggleQuickFriend = (friend) => {
