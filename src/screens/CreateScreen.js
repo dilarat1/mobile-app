@@ -29,6 +29,7 @@ import CassettePlayer from '../components/CassettePlayer';
 import CameraCaptureModal from '../components/CameraCaptureModal';
 import {
   toPersistentImageUri,
+  pickWebImages,
   fileToDataUrl,
   formatAudioSeconds,
   pickAudioFile,
@@ -133,10 +134,20 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showCameraModal, setShowCameraModal] = useState(false);
 
-  // Anlık kamera ile fotoğraf çekme (Web'de canlı kamera modalı, mobilde native kamera)
+  // Anlık kamera ile fotoğraf çekme (Mobil tarayıcıda gerçek kamera, masaüstünde canlı kamera modalı, native'de kamera)
   const handleTakePhoto = async () => {
     setFormError('');
     if (Platform.OS === 'web') {
+      const isMobileWeb =
+        typeof navigator !== 'undefined' &&
+        /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+      if (isMobileWeb) {
+        const imgs = await pickWebImages({ capture: true, multiple: false });
+        if (imgs.length > 0) {
+          setPickedImages((prev) => [...prev, ...imgs]);
+        }
+        return;
+      }
       setShowCameraModal(true);
       return;
     }
@@ -164,6 +175,13 @@ export default function CreateScreen({ currentUser, friends = [], onCapsuleCreat
 
   // Galeriden fotoğraf seçme (Çoklu seçim + kalıcı Base64 dönüşümü)
   const handlePickImage = async () => {
+    if (Platform.OS === 'web') {
+      const imgs = await pickWebImages({ capture: false, multiple: true });
+      if (imgs.length > 0) {
+        setPickedImages((prev) => [...prev, ...imgs]);
+      }
+      return;
+    }
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],

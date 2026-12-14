@@ -347,3 +347,62 @@ export async function toPersistentImageUri(asset) {
 
   return asset.uri;
 }
+
+// Web & mobil tarayıcılar (Android Chrome / iOS Safari) için doğrudan <input type="file"> ile fotoğraf seç / çek
+export function pickWebImages({ capture = false, multiple = true } = {}) {
+  return new Promise((resolve) => {
+    if (typeof document === 'undefined') {
+      resolve([]);
+      return;
+    }
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    if (capture) {
+      input.setAttribute('capture', 'environment');
+    } else if (multiple) {
+      input.multiple = true;
+    }
+    input.style.position = 'fixed';
+    input.style.left = '-9999px';
+    document.body.appendChild(input);
+
+    let finished = false;
+    const cleanup = () => {
+      if (input.parentNode) input.parentNode.removeChild(input);
+    };
+
+    input.onchange = async () => {
+      if (finished) return;
+      finished = true;
+      const files = Array.from(input.files || []);
+      cleanup();
+      if (files.length === 0) {
+        resolve([]);
+        return;
+      }
+      const results = [];
+      for (const file of files) {
+        try {
+          const raw = await fileToDataUrl(file);
+          if (raw) {
+            const compressed = await compressDataUrl(raw);
+            results.push(compressed || raw);
+          }
+        } catch (e) {
+          // skip failed image
+        }
+      }
+      resolve(results);
+    };
+
+    input.oncancel = () => {
+      if (finished) return;
+      finished = true;
+      cleanup();
+      resolve([]);
+    };
+
+    input.click();
+  });
+}

@@ -18,8 +18,8 @@ export async function getCurrentCoords() {
     try {
       const pos = await getWebPosition({
         enableHighAccuracy: false,
-        timeout: 12000,
-        maximumAge: 60000,
+        timeout: 10000,
+        maximumAge: 300000,
       });
       return { ok: true, coords: pos.coords };
     } catch (err) {
@@ -33,8 +33,8 @@ export async function getCurrentCoords() {
       try {
         const pos = await getWebPosition({
           enableHighAccuracy: true,
-          timeout: 12000,
-          maximumAge: 60000,
+          timeout: 10000,
+          maximumAge: 300000,
         });
         return { ok: true, coords: pos.coords };
       } catch (err2) {
@@ -43,7 +43,7 @@ export async function getCurrentCoords() {
           msg:
             err2?.code === 1
               ? 'Tarayıcı konum izni kapalı. Adres çubuğundan konum iznini aç.'
-              : 'Anlık konum alınamadı. Cihazının konum servislerinin (GPS) açık olduğundan emin ol.',
+              : 'Bilgisayar/cihaz konumu alınamadı (macOS Konum Servisleri kapalı veya VPN açık olabilir). Yer adını yazarak da arayabilirsin.',
         };
       }
     }
@@ -79,6 +79,9 @@ export function isTimeReached(timeLock) {
 // Kalan süreyi okunaklı Türkçe metne çevirir
 export function formatRemainingTime(timeLock) {
   if (!timeLock || !timeLock.enabled) return '';
+  if (timeLock.isSurpriseDate && !isTimeReached(timeLock)) {
+    return 'Sürpriz Tarih (Gizli)';
+  }
   if (!timeLock.unlockDateISO) {
     return timeLock.remainingDays ? `${timeLock.remainingDays} gün sonra` : timeLock.label;
   }
