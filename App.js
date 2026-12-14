@@ -84,6 +84,13 @@ function MainApp() {
   });
   const [publicUsersMap, setPublicUsersMap] = useState({});
   const [isLoading, setIsLoading] = useState(true);
+  const [iconsReady, setIconsReady] = useState(false);
+
+  useEffect(() => {
+    Ionicons.loadFont()
+      .then(() => setIconsReady(true))
+      .catch(() => setIconsReady(true));
+  }, []);
   const [selectedCapsule, setSelectedCapsule] = useState(null);
   const [selectedFriendProfile, setSelectedFriendProfile] = useState(null);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -715,17 +722,19 @@ function MainApp() {
           ))}
         </View>
 
-        <View style={styles.tabsRow}>
+        <View key={iconsReady ? 'tabs-ready' : 'tabs-init'} style={styles.tabsRow}>
           <TouchableOpacity
             style={styles.tabButton}
             onPress={() => setCurrentTab('feed')}
             activeOpacity={0.7}
           >
-            <Ionicons
-              name={currentTab === 'feed' ? 'hourglass' : 'hourglass-outline'}
-              size={21}
-              color={currentTab === 'feed' ? colors.burgundy : colors.textMuted}
-            />
+            <View style={styles.tabIconBox}>
+              <Ionicons
+                name={currentTab === 'feed' ? 'hourglass' : 'hourglass-outline'}
+                size={21}
+                color={currentTab === 'feed' ? colors.burgundy : colors.textMuted}
+              />
+            </View>
             <Text style={[styles.tabLabel, currentTab === 'feed' && styles.tabLabelActive]}>
               Kapsüllerim
             </Text>
@@ -737,7 +746,7 @@ function MainApp() {
             onPress={() => setCurrentTab('friends')}
             activeOpacity={0.7}
           >
-            <View style={{ position: 'relative' }}>
+            <View style={[styles.tabIconBox, { position: 'relative' }]}>
               <Ionicons
                 name={currentTab === 'friends' ? 'people' : 'people-outline'}
                 size={22}
@@ -747,8 +756,8 @@ function MainApp() {
                 <View
                   style={{
                     position: 'absolute',
-                    top: -2,
-                    right: -4,
+                    top: 0,
+                    right: -5,
                     width: 8,
                     height: 8,
                     borderRadius: 4,
@@ -781,11 +790,13 @@ function MainApp() {
             onPress={() => setCurrentTab('inbox')}
             activeOpacity={0.7}
           >
-            <Ionicons
-              name={currentTab === 'inbox' ? 'chatbubbles' : 'chatbubbles-outline'}
-              size={21}
-              color={currentTab === 'inbox' ? colors.burgundy : colors.textMuted}
-            />
+            <View style={styles.tabIconBox}>
+              <Ionicons
+                name={currentTab === 'inbox' ? 'chatbubbles' : 'chatbubbles-outline'}
+                size={21}
+                color={currentTab === 'inbox' ? colors.burgundy : colors.textMuted}
+              />
+            </View>
             <Text style={[styles.tabLabel, currentTab === 'inbox' && styles.tabLabelActive]}>
               Kutum
             </Text>
@@ -797,11 +808,13 @@ function MainApp() {
             onPress={() => setCurrentTab('profile')}
             activeOpacity={0.7}
           >
-            <Ionicons
-              name={currentTab === 'profile' ? 'person' : 'person-outline'}
-              size={21}
-              color={currentTab === 'profile' ? colors.burgundy : colors.textMuted}
-            />
+            <View style={styles.tabIconBox}>
+              <Ionicons
+                name={currentTab === 'profile' ? 'person' : 'person-outline'}
+                size={21}
+                color={currentTab === 'profile' ? colors.burgundy : colors.textMuted}
+              />
+            </View>
             <Text style={[styles.tabLabel, currentTab === 'profile' && styles.tabLabelActive]}>
               Profil
             </Text>
@@ -934,6 +947,12 @@ const styles = StyleSheet.create({
   },
   tabButtonActive: {
     transform: [{ scale: 1.05 }],
+  },
+  tabIconBox: {
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
   },
   tabIcon: {
     fontSize: 20,
