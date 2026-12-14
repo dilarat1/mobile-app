@@ -30,4 +30,26 @@ function walk(dir) {
   }
 }
 walk(distDir);
+
+// Ionicons fontunu doğrudan dist/ionicons.ttf olarak kopyala ve index.html içine @font-face ekle
+const fontsDir = path.join(toDir, '@expo', 'vector-icons', 'build', 'vendor', 'react-native-vector-icons', 'Fonts');
+if (fs.existsSync(fontsDir)) {
+  const ionFile = fs.readdirSync(fontsDir).find((f) => f.startsWith('Ionicons.') && f.endsWith('.ttf'));
+  if (ionFile) {
+    fs.copyFileSync(path.join(fontsDir, ionFile), path.join(distDir, 'ionicons.ttf'));
+    const indexPath = path.join(distDir, 'index.html');
+    if (fs.existsSync(indexPath)) {
+      let html = fs.readFileSync(indexPath, 'utf8');
+      if (!html.includes('id="ionicons-font-fix"')) {
+        html = html.replace(
+          '</head>',
+          '<style id="ionicons-font-fix">@font-face{font-family:"ionicons";src:url("/ionicons.ttf") format("truetype");font-display:block;}</style></head>'
+        );
+        fs.writeFileSync(indexPath, html);
+      }
+    }
+    console.log('fix-web-assets: dist/ionicons.ttf ve index.html @font-face eklendi.');
+  }
+}
+
 console.log('fix-web-assets: tamam.');
