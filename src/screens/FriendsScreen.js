@@ -8,6 +8,7 @@ import {
   StyleSheet,
   Image,
   ActivityIndicator,
+  Modal,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
@@ -26,6 +27,7 @@ export default function FriendsScreen({
   const [searchResults, setSearchResults] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
+  const [friendToRemove, setFriendToRemove] = useState(null);
 
   const [usernameDraft, setUsernameDraft] = useState('');
   const [isSavingUsername, setIsSavingUsername] = useState(false);
@@ -339,7 +341,7 @@ export default function FriendsScreen({
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={styles.rejectBtn}
-                  onPress={() => handleRespond(f.friendshipId, false)}
+                  onPress={() => setFriendToRemove(f)}
                 >
                   <Ionicons name="person-remove-outline" size={15} color={colors.textSecondary} />
                 </TouchableOpacity>
@@ -389,6 +391,70 @@ const styles = StyleSheet.create({
   scrollContent: {
     padding: 16,
     paddingBottom: 40,
+  },
+  confirmBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(26, 14, 16, 0.68)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 22,
+  },
+  confirmCard: {
+    width: '100%',
+    maxWidth: 340,
+    backgroundColor: '#FFFDF8',
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: colors.cardBorder,
+    padding: 20,
+    alignItems: 'center',
+  },
+  confirmAvatar: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    borderWidth: 1.5,
+    borderColor: colors.burgundy,
+    marginBottom: 10,
+  },
+  confirmTitle: {
+    fontSize: 15.5,
+    fontWeight: '800',
+    color: colors.burgundyDark,
+    textAlign: 'center',
+    marginBottom: 6,
+  },
+  confirmDesc: {
+    fontSize: 12.5,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    lineHeight: 18,
+    marginBottom: 16,
+  },
+  confirmRemoveBtn: {
+    width: '100%',
+    backgroundColor: colors.burgundy,
+    borderRadius: 12,
+    paddingVertical: 11,
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  confirmRemoveText: {
+    color: '#FFFFFF',
+    fontSize: 13.5,
+    fontWeight: '800',
+  },
+  confirmCancelBtn: {
+    width: '100%',
+    backgroundColor: '#F3ECE1',
+    borderRadius: 12,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  confirmCancelText: {
+    color: colors.textPrimary,
+    fontSize: 13,
+    fontWeight: '700',
   },
   alertCard: {
     backgroundColor: '#FFFDF6',
