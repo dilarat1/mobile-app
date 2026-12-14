@@ -556,27 +556,24 @@ export const storageService = {
     return { ok: false };
   },
 
-  // Gerçek Google OAuth (Web'de doğrudan Google hesabına yönlendirir)
+  // Gerçek Google OAuth (Web'de Google hesap seçme penceresi açar; popup engellenirse redirect dener)
   async loginWithGoogleReal() {
     if (isFirebaseConfigured && auth && db && Platform.OS === 'web') {
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
       try {
-        const provider = new GoogleAuthProvider();
-        provider.setCustomParameters({ prompt: 'select_account' });
-        await signInWithRedirect(auth, provider);
-        return { ok: true, redirecting: true };
+        const result = await signInWithPopup(auth, provider);
+        return await this._finalizeGoogleUser(result.user);
       } catch (err) {
-        // Redirect desteklenmezse popup fallback dene
-        if (err?.code === 'auth/operation-not-supported-in-this-environment') {
+        if (err?.code === 'auth/popup-blocked') {
           try {
-            const provider = new GoogleAuthProvider();
-            provider.setCustomParameters({ prompt: 'select_account' });
-            const result = await signInWithPopup(auth, provider);
-            return await this._finalizeGoogleUser(result.user);
-          } catch (popErr) {
-            return { ok: false, error: popErr.message || 'Google ile giriş iptal edildi.' };
+            await signInWithRedirect(auth, provider);
+            return { ok: true, redirecting: true };
+          } catch (redErr) {
+            return { ok: false, error: redErr.message || 'Google ile giriş yönlendirilemedi.' };
           }
         }
-        return { ok: false, error: err.message || 'Google ile giriş yönlendirilemedi.' };
+        return { ok: false, error: err.message || 'Google ile giriş iptal edildi.' };
       }
     }
     return { ok: false, fallbackRequired: true };
